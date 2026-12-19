@@ -12,7 +12,8 @@ Everything goes into `C:\Program Files\oeleo` (the folder cannot be changed):
 | --- | --- |
 | Python + oeleo + oeleo-app | `python\` |
 | `oeleo.cmd` (command line) | `oeleo.cmd` |
-| Settings (kept on upgrade and uninstall) | `config\oeleo.toml` |
+| Settings (kept on upgrade and uninstall; users can read) | `config\oeleo.toml` |
+| Passwords and client secrets (SYSTEM and administrators only) | `config\secrets.env` |
 | Database and logs (defaults in the settings) | `data\` |
 | `OELEO_CONFIG` machine variable | points at the settings file |
 | Start menu: "oeleo status page" | opens the NiceGUI page |
@@ -29,7 +30,11 @@ them could make SYSTEM copy any file anywhere, so:
 
 - Settings, database and logs live in Program Files, which only administrators
   can change and where users cannot create or redirect folders in advance.
-  The install folder is fixed for the same reason.
+  The install folder is fixed for the same reason (also with `/DIR=`).
+- Passwords and client secrets go in `config\secrets.env`, which only SYSTEM
+  and administrators can read. `oeleo --config <file>` loads `secrets.env`
+  from the same folder. The status page and "Run now" run with the user's
+  rights and therefore without these secrets.
 - The status page runs with the user's own rights and refuses to start with
   "Run as administrator". A web page served by an elevated process could be
   used by any program the user runs. Settings are changed in an elevated

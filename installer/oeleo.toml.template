@@ -3,7 +3,8 @@
 #
 # The scheduled task runs as SYSTEM, which cannot see mapped drive letters:
 # use UNC paths (\\server\share\folder) for network folders.
-# Keep passwords and client secrets out of this file.
+# This file is readable by all users: put passwords and client secrets in
+# secrets.env in this folder instead (readable by administrators only).
 
 [oeleo]
 target = "local"

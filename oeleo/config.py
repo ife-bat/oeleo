@@ -38,6 +38,7 @@ log = logging.getLogger("oeleo")
 
 CONFIG_ENV_VAR = "OELEO_CONFIG"
 CONFIG_FILE_NAME = "oeleo.toml"
+SECRETS_FILE_NAME = "secrets.env"  # next to an explicit config file
 
 # TOML table name -> environment variable prefix
 SECTIONS = {"oeleo": "OELEO_", "app": "OA_"}
@@ -155,8 +156,10 @@ def load_env_file(
     """Load a ``.env`` file the safe way for the command line and the GUI.
 
     - ``env_file`` given: load exactly that file.
-    - else, with an explicit ``config`` (as installed services use): load nothing,
-      so a stray ``.env`` cannot override the protected config file.
+    - else, with an explicit ``config`` (as installed services use): load only
+      ``secrets.env`` next to the config file, if it exists and this user may
+      read it. The installer makes that file readable by SYSTEM and
+      administrators only, for passwords and client secrets.
     - else: load ``.env`` from the current folder only. Parent folders are not
       searched, because they may be writable by other users.
 
@@ -167,14 +170,20 @@ def load_env_file(
     if env_file:
         path = Path(env_file)
     elif config:
-        return None
+        path = Path(config).expanduser().with_name(SECRETS_FILE_NAME)
     else:
         path = Path.cwd() / ".env"
     if not path.is_file():
         if env_file:
             raise FileNotFoundError(f".env file not found: {path}")
         return None
-    dotenv.load_dotenv(path)
+    try:
+        dotenv.load_dotenv(path)
+    except PermissionError:
+        if env_file:
+            raise
+        log.debug(f"No permission to read {path}; secrets not loaded")
+        return None
     return path
 
 

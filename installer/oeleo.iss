@@ -17,6 +17,7 @@
 #define AppName "oeleo"
 #define ConfigDir "{app}\config"
 #define ConfigFile "{app}\config\oeleo.toml"
+#define SecretsFile "{app}\config\secrets.env"
 #define DataDir "{app}\data"
 #define TaskName "oeleo\Run"
 
@@ -56,6 +57,8 @@ Source: "..\app\oeleo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "oeleo.cmd"; DestDir: "{app}"; Flags: ignoreversion
 ; Written to config\oeleo.toml by the [Code] section on first install only.
 Source: "oeleo.toml.template"; Flags: dontcopy
+; Passwords and secrets: kept on upgrade/uninstall, locked down in [Run] below.
+Source: "secrets.env.template"; DestDir: "{#ConfigDir}"; DestName: "secrets.env"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Dirs]
 ; Settings, database and logs are kept on upgrade and uninstall.
@@ -74,6 +77,8 @@ Name: "{group}\Uninstall oeleo"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\oeleo status page"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; IconFilename: "{app}\oeleo.ico"; WorkingDir: "{#ConfigDir}"; Tasks: desktopicon
 
 [Run]
+; secrets.env: readable and writable by SYSTEM and administrators only.
+Filename: "{sys}\icacls.exe"; Parameters: """{#SecretsFile}"" /inheritance:r /grant:r *S-1-5-18:F /grant:r *S-1-5-32-544:F"; Flags: runhidden; StatusMsg: "Setting permissions..."
 ; One transfer pass every 30 minutes. The task runs `oeleo run` with the shared settings.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Create /F /TN ""{#TaskName}"" /SC MINUTE /MO 30 /RU SYSTEM /TR ""\""{app}\python\python.exe\"" -m oeleo.cli --config \""{#ConfigFile}\"" run"""; Flags: runhidden; Tasks: scheduledtask; StatusMsg: "Creating scheduled task..."
 Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; WorkingDir: "{#ConfigDir}"; Description: "Open the oeleo status page to check the settings"; Flags: postinstall nowait skipifsilent unchecked
@@ -82,6 +87,17 @@ Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN ""{#TaskName}"""; Flags: runhidden; RunOnceId: "DeleteOeleoTask"
 
 [Code]
+// The install folder must be the protected Program Files folder: the SYSTEM
+// task runs Python and reads settings from it. /DIR= on the command line can
+// still change it even with the folder page hidden, so check it here.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if CompareText(ExpandConstant('{app}'), ExpandConstant('{autopf}\oeleo')) <> 0 then
+    Result := 'oeleo must be installed in ' + ExpandConstant('{autopf}\oeleo') +
+      ' so that only administrators can change what its scheduled task runs.';
+end;
+
 // Write the settings template on first install, with the data folder filled in.
 procedure CurStepChanged(CurStep: TSetupStep);
 var

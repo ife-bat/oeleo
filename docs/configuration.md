@@ -63,7 +63,7 @@ starts_with = ["cell", "batch"]  # joined with ";"
 
 **Precedence**, highest first: environment variables, the `.env` file, the config file. A value in the config file never replaces one that is already set.
 
-**Which `.env` the command line reads:** the file given with `--env-file`; otherwise `.env` in the current folder only (parent folders are not searched); and none at all when `--config` is given, so an explicit config file cannot be overridden by a stray `.env`.
+**Which `.env` the command line reads:** the file given with `--env-file`; otherwise `.env` in the current folder only (parent folders are not searched); and when `--config` is given, only `secrets.env` in the same folder as the config file (if this user can read it), so a stray `.env` cannot override an explicit config file. The Windows installer uses `secrets.env` for passwords and client secrets, readable by SYSTEM and administrators only.
 
 **From the command line:**
 

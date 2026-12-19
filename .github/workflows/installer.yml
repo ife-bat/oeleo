@@ -58,6 +58,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "imports failed" }
           schtasks /Query /TN "oeleo\Run" /V /FO LIST
           if ($LASTEXITCODE -ne 0) { throw "scheduled task missing" }
+          # secrets.env: no access at all for Users.
+          $secrets = icacls "$app\config\secrets.env" | Out-String
+          Write-Output $secrets
+          if ($secrets -match 'Users') { throw "Users have access to secrets.env" }
+          # /DIR= must not move the install out of Program Files.
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/DIR=C:\oeleo-elsewhere", "/LOG=dir.log" -Wait
+          if (Test-Path "C:\oeleo-elsewhere\python") { throw "/DIR= installed outside Program Files" }
           # Users must not be able to change what the SYSTEM task reads.
           foreach ($path in "$app\config", $cfg) {
             $acl = icacls $path | Out-String

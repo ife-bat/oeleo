@@ -155,3 +155,28 @@ def test_env_file_only_from_current_folder(clean_env, tmp_path):
 def test_missing_explicit_env_file_is_an_error(clean_env, tmp_path):
     with pytest.raises(FileNotFoundError):
         config.load_env_file(env_file=tmp_path / "nope.env")
+
+
+def test_explicit_config_loads_secrets_next_to_it(clean_env, tmp_path):
+    cfg_dir = tmp_path / "config"
+    cfg_dir.mkdir()
+    (cfg_dir / "secrets.env").write_text("OELEO_PASSWORD=pw\n")
+    (tmp_path / ".env").write_text("OELEO_DB_NAME=cwd.db\n")
+    clean_env.chdir(tmp_path)
+    assert (
+        config.load_env_file(config=cfg_dir / "oeleo.toml") == cfg_dir / "secrets.env"
+    )
+    assert os.environ["OELEO_PASSWORD"] == "pw"
+    assert "OELEO_DB_NAME" not in os.environ  # ./.env is not read with --config
+
+
+def test_unreadable_secrets_are_skipped(clean_env, tmp_path, monkeypatch):
+    import dotenv
+
+    (tmp_path / "secrets.env").write_text("OELEO_PASSWORD=pw\n")
+
+    def refuse(*args, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(dotenv, "load_dotenv", refuse)
+    assert config.load_env_file(config=tmp_path / "oeleo.toml") is None
