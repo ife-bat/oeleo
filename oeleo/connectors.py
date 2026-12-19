@@ -475,6 +475,16 @@ class SSHConnector(Connector):
             reason = "rsync or ssh is not installed on this machine"
         elif not self._remote_has_rsync():
             reason = "rsync is not installed on the server"
+        elif not tools.ssh_login_works(
+            self.username,
+            self.host,
+            os.environ.get("OELEO_KEY_FILENAME"),
+            tools.env_args("OELEO_SSH_ARGS"),
+        ):
+            reason = (
+                "ssh cannot log in without prompting; the server's host key must be "
+                "in ~/.ssh/known_hosts (see oeleo.tools.build_ssh_command)"
+            )
         if reason is None:
             return "rsync"
         (log.warning if explicit else log.debug)(f"Not using rsync: {reason}")

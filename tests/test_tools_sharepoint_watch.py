@@ -43,6 +43,7 @@ def test_build_rsync_command(monkeypatch):
     assert "--protect-args" in cmd and "--partial-dir=.oeleo-partial" in cmd
     ssh = cmd[cmd.index("-e") + 1]
     assert "-p 2222" in ssh and "-i /k/id" in ssh and "BatchMode=yes" in ssh
+    assert "StrictHostKeyChecking=yes" in ssh
     assert cmd[-2:] == ["/data/a b.res", "lab@srv:/srv/raw/a b.res"]
 
 
@@ -119,21 +120,39 @@ def _ssh(copy_tool="auto", use_password=False, remote_rsync=True):
 
 def test_ssh_uses_rsync_when_everything_is_available(ssh_env, monkeypatch):
     monkeypatch.setattr(tools, "rsync_local_available", lambda: True)
+    monkeypatch.setattr(tools, "ssh_login_works", lambda *a: True)
     assert _ssh().active_tool == "rsync"
 
 
 @pytest.mark.parametrize(
-    "kwargs, local_ok",
+    "kwargs, local_ok, login_ok",
     [
-        (dict(use_password=True), True),
-        (dict(remote_rsync=False), True),
-        (dict(), False),
-        (dict(copy_tool="builtin"), True),
+        (dict(use_password=True), True, True),
+        (dict(remote_rsync=False), True, True),
+        (dict(), False, True),
+        (dict(), True, False),  # host key not in known_hosts
+        (dict(copy_tool="builtin"), True, True),
     ],
 )
-def test_ssh_falls_back_to_sftp(ssh_env, monkeypatch, kwargs, local_ok):
+def test_ssh_falls_back_to_sftp(ssh_env, monkeypatch, kwargs, local_ok, login_ok):
     monkeypatch.setattr(tools, "rsync_local_available", lambda: local_ok)
+    monkeypatch.setattr(tools, "ssh_login_works", lambda *a: login_ok)
     assert _ssh(**kwargs).active_tool == "builtin"
+
+
+def test_token_cache_is_written_owner_only(tmp_path):
+    import stat
+    from oeleo.sharepoint import GraphAuth
+
+    auth = GraphAuth.__new__(GraphAuth)
+    auth.cache_path = tmp_path / "cache" / "tokens.json"
+    auth.cache = MagicMock(has_state_changed=True)
+    auth.cache.serialize.return_value = "{}"
+    auth._save_cache()
+    assert auth.cache_path.read_text() == "{}"
+    if tools.sys.platform != "win32":
+        assert stat.S_IMODE(auth.cache_path.stat().st_mode) == 0o600
+        assert stat.S_IMODE(auth.cache_path.parent.stat().st_mode) == 0o700
 
 
 def test_ssh_sftp_upload_uses_temporary_name_then_renames(ssh_env, monkeypatch):

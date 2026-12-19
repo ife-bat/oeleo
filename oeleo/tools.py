@@ -178,6 +178,43 @@ def rsync_source_path(path: Path) -> str:
     return f"{prefix}/{drive}/{rest}"
 
 
+def build_ssh_command(
+    host: str, key_filename: Optional[str] = None, extra_ssh_args: Sequence[str] = ()
+) -> List[str]:
+    """ssh command used by rsync.
+
+    The server's host key must already be in OpenSSH's ``known_hosts``
+    (``StrictHostKeyChecking=yes``), so rsync never trusts an unknown key.
+    Add it once with ``ssh-keyscan -p <port> <host> >> ~/.ssh/known_hosts``
+    after checking its fingerprint, or log in once with ``ssh``.
+    """
+    _, port = split_host_port(host)
+    cmd = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes"]
+    if port:
+        cmd += ["-p", port]
+    if key_filename:
+        cmd += ["-i", str(key_filename)]
+    return cmd + list(extra_ssh_args)
+
+
+def ssh_login_works(
+    username: str, host: str, key_filename=None, extra_ssh_args=()
+) -> bool:
+    """True if non-interactive ssh (known host key, key login) succeeds."""
+    hostname, _ = split_host_port(host)
+    cmd = build_ssh_command(host, key_filename, extra_ssh_args)
+    cmd += [f"{username}@{hostname}", "true"]
+    try:
+        result = _run(cmd, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        log.debug(f"ssh probe failed to start: {e}")
+        return False
+    if result.returncode != 0:
+        log.debug(f"ssh probe failed ({result.returncode}): {result.stderr.strip()}")
+        return False
+    return True
+
+
 def build_rsync_command(
     path: Path,
     remote_path: str,
@@ -189,12 +226,7 @@ def build_rsync_command(
 ) -> List[str]:
     """Build the rsync command for copying one file to ``user@host:remote_path``."""
     hostname, port = split_host_port(host)
-    ssh_cmd = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new"]
-    if port:
-        ssh_cmd += ["-p", port]
-    if key_filename:
-        ssh_cmd += ["-i", str(key_filename)]
-    ssh_cmd += list(extra_ssh_args)
+    ssh_cmd = build_ssh_command(host, key_filename, extra_ssh_args)
     return [
         "rsync",
         "--protect-args",  # remote path is not split by the remote shell

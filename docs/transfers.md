@@ -42,7 +42,7 @@ oeleo's own listings ignore these temporary names.
 
 `copy_tool` (`OELEO_COPY_TOOL`) chooses the program that moves the bytes:
 
-- `auto` (default): rsync for SSH destinations when the source is Linux or macOS, `rsync` and `ssh` are installed locally, the server has rsync and you log in with a key. robocopy for local or mounted destinations on Windows. Otherwise the built-in Python copy.
+- `auto` (default): rsync for SSH destinations when the source is Linux or macOS, `rsync` and `ssh` are installed locally, the server has rsync, you log in with a key, and the server's host key is already in `~/.ssh/known_hosts` (rsync never accepts an unknown host key; add it once with `ssh-keyscan -p <port> <host> >> ~/.ssh/known_hosts` after checking the fingerprint). robocopy for local or mounted destinations on Windows. Otherwise the built-in Python copy.
 - `builtin`: always the built-in copy (SFTP for SSH, Python's `shutil` locally).
 - `rsync` or `robocopy`: prefer that program; if it is missing, oeleo logs a warning and uses the built-in copy. Use `copy_tool="rsync"` to use rsync from Windows (cwRsync, Cygwin or MSYS2; see `OELEO_RSYNC_DRIVE_PREFIX`).
 

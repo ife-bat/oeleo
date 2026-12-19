@@ -108,13 +108,16 @@ class GraphAuth:
         return result["access_token"]
 
     def _save_cache(self):
-        if self.cache_path is not None and self.cache.has_state_changed:
-            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-            self.cache_path.write_text(self.cache.serialize())
-            try:
-                os.chmod(self.cache_path, 0o600)
-            except OSError:
-                pass
+        """Write the token cache readable by the owner only (it holds refresh tokens)."""
+        if self.cache_path is None or not self.cache.has_state_changed:
+            return
+        self.cache_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        tmp = self.cache_path.with_name(self.cache_path.name + ".tmp")
+        # Create with 0600 from the start, so the file is never readable by others.
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(self.cache.serialize())
+        os.replace(tmp, self.cache_path)
 
 
 class SharePointConnector:

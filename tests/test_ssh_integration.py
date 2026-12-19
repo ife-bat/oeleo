@@ -225,7 +225,7 @@ def test_ssh_rsync_copy_and_delta_update(ssh_key_remote_dir, tmp_path):
     connector.connect()
     try:
         if connector.active_tool != "rsync":
-            pytest.skip("rsync not installed on the server")
+            pytest.skip("rsync not usable: missing on the server or host key not in known_hosts")
         local_file = tmp_path / "growing file.res"
         local_file.write_bytes(b"0123456789" * 100_000)
         remote_file = PurePosixPath(ssh_key_remote_dir) / "rs" / "growing file.res"
