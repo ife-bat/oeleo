@@ -74,6 +74,34 @@ jobs:
           & "$app\python\python.exe" -m oeleo.cli --config $cfg config path
           if ($LASTEXITCODE -ne 0) { throw "oeleo config path failed" }
 
+      - name: End-to-end test like an instrument PC (SYSTEM task, standard user, offline)
+        shell: pwsh
+        env:
+          E2E_OUT: ${{ github.workspace }}\e2e-out
+        run: ./installer/tests/e2e_windows.ps1
+
+      - name: Upgrade (install again) keeps settings, data and the task
+        shell: pwsh
+        run: |
+          $app = "C:\Program Files\oeleo"
+          $before = Get-FileHash "$app\config\oeleo.toml"
+          $setup = Get-ChildItem installer\build\oeleo-setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/TASKS=scheduledtask", "/LOG=upgrade.log" -Wait
+          if ((Get-FileHash "$app\config\oeleo.toml").Hash -ne $before.Hash) { throw "upgrade changed oeleo.toml" }
+          if (-not (Test-Path "$app\data\oeleo.db")) { throw "upgrade removed the database" }
+          schtasks /Query /TN "oeleo\Run"
+          if ($LASTEXITCODE -ne 0) { throw "scheduled task missing after upgrade" }
+          & "$app\oeleo.cmd" --config "$app\config\oeleo.toml" run
+          if ($LASTEXITCODE -ne 0) { throw "oeleo run failed after upgrade" }
+
+      - name: Upload end-to-end screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots-and-logs
+          path: e2e-out
+          if-no-files-found: ignore
+
       - name: Uninstall silently and check
         shell: pwsh
         run: |

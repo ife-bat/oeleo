@@ -12,8 +12,13 @@ from oeleo_app import status
 REFRESH_SECONDS = 10
 
 
-def build_root(cfg_path: Path, token: Optional[str] = None) -> Callable[[], None]:
+def build_root(
+    cfg_path: Path, token: Optional[str] = None, run_task: Optional[str] = None
+) -> Callable[[], None]:
     """Return the root page function for ``ui.run`` (one call per browser tab).
+
+    With ``run_task``, "Run now" starts that Windows scheduled task instead of
+    running `oeleo run` itself (see status.start_task).
 
     With a ``token``, the page only opens for URLs that carry ``?token=<token>``.
     The page has no login, and other users of the same PC can reach
@@ -38,14 +43,14 @@ def build_root(cfg_path: Path, token: Optional[str] = None) -> Callable[[], None
             settings_tab = ui.tab("Settings")
         with ui.tab_panels(tabs, value=status_tab).classes("w-full"):
             with ui.tab_panel(status_tab):
-                _status_panel(cfg_path)
+                _status_panel(cfg_path, run_task)
             with ui.tab_panel(settings_tab):
                 _settings_panel(cfg_path)
 
     return root
 
 
-def _status_panel(cfg_path: Path) -> None:
+def _status_panel(cfg_path: Path, run_task: Optional[str] = None) -> None:
     @ui.refreshable
     def content() -> None:
         settings = status.load_settings(cfg_path)
@@ -119,12 +124,20 @@ def _status_panel(cfg_path: Path) -> None:
 
     async def run_now() -> None:
         button.disable()
-        ui.notify("Running one transfer pass...")
         try:
-            code, output = await run.io_bound(status.run_once, cfg_path)
+            if run_task:
+                code, output = await run.io_bound(status.start_task, run_task)
+            else:
+                ui.notify("Running one transfer pass...")
+                code, output = await run.io_bound(status.run_once, cfg_path)
         finally:
             button.enable()
-        if code == 0:
+        if code == 0 and run_task:
+            ui.notify(
+                "Started the scheduled transfer. The status updates when it is done.",
+                type="positive",
+            )
+        elif code == 0:
             ui.notify("Run finished", type="positive")
         else:
             ui.notify(

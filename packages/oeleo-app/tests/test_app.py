@@ -162,3 +162,23 @@ def test_refuses_to_run_elevated(monkeypatch, capsys):
     monkeypatch.setattr(status, "is_elevated", lambda: True)
     assert app_main.main(["--no-browser"]) == 1
     assert "without 'Run as administrator'" in capsys.readouterr().err
+
+
+async def test_run_now_starts_task_when_configured(setup, monkeypatch):
+    from nicegui.testing.user_simulation import user_simulation
+
+    from oeleo_app.ui import build_root
+
+    cfg, _, _ = setup
+    started = []
+    monkeypatch.setattr(
+        status, "start_task", lambda name: started.append(name) or (0, "")
+    )
+    monkeypatch.setattr(
+        status, "run_once", lambda *a, **k: (_ for _ in ()).throw(AssertionError)
+    )
+    async with user_simulation(root=build_root(cfg, run_task="oeleo\\Run")) as user:
+        await user.open("/")
+        user.find(marker="run-now").click()
+        await user.should_see("Started the scheduled transfer")
+    assert started == ["oeleo\\Run"]

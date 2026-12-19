@@ -55,6 +55,7 @@ Source: "build\bundle\python\*"; DestDir: "{app}\python"; Flags: ignoreversion r
 Source: "build\bundle\VERSION"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\app\oeleo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "oeleo.cmd"; DestDir: "{app}"; Flags: ignoreversion
+Source: "allow-users-run-task.ps1"; DestDir: "{app}"; Flags: ignoreversion
 ; Written to config\oeleo.toml by the [Code] section on first install only.
 Source: "oeleo.toml.template"; Flags: dontcopy
 ; Passwords and secrets: kept on upgrade/uninstall, locked down in [Run] below.
@@ -71,17 +72,24 @@ Name: "{#DataDir}\logs"; Flags: uninsneveruninstall
 Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"; ValueType: string; ValueName: "OELEO_CONFIG"; ValueData: "{#ConfigFile}"; Flags: uninsdeletevalue
 
 [Icons]
-Name: "{group}\oeleo status page"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; IconFilename: "{app}\oeleo.ico"; WorkingDir: "{#ConfigDir}"
+; With the scheduled task, "Run now" on the page starts that task (as SYSTEM),
+; because standard users cannot write the database and logs themselves.
+Name: "{group}\oeleo status page"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"" --run-task ""{#TaskName}"""; IconFilename: "{app}\oeleo.ico"; WorkingDir: "{#ConfigDir}"; Tasks: scheduledtask
+Name: "{group}\oeleo status page"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; IconFilename: "{app}\oeleo.ico"; WorkingDir: "{#ConfigDir}"; Tasks: not scheduledtask
 Name: "{group}\oeleo settings folder"; Filename: "{#ConfigDir}"
 Name: "{group}\Uninstall oeleo"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\oeleo status page"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; IconFilename: "{app}\oeleo.ico"; WorkingDir: "{#ConfigDir}"; Tasks: desktopicon
+Name: "{autodesktop}\oeleo status page"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"" --run-task ""{#TaskName}"""; IconFilename: "{app}\oeleo.ico"; WorkingDir: "{#ConfigDir}"; Tasks: desktopicon and scheduledtask
+Name: "{autodesktop}\oeleo status page"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; IconFilename: "{app}\oeleo.ico"; WorkingDir: "{#ConfigDir}"; Tasks: desktopicon and not scheduledtask
 
 [Run]
 ; secrets.env: readable and writable by SYSTEM and administrators only.
 Filename: "{sys}\icacls.exe"; Parameters: """{#SecretsFile}"" /inheritance:r /grant:r *S-1-5-18:F /grant:r *S-1-5-32-544:F"; Flags: runhidden; StatusMsg: "Setting permissions..."
 ; One transfer pass every 30 minutes. The task runs `oeleo run` with the shared settings.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Create /F /TN ""{#TaskName}"" /SC MINUTE /MO 30 /RU SYSTEM /TR ""\""{app}\python\python.exe\"" -m oeleo.cli --config \""{#ConfigFile}\"" run"""; Flags: runhidden; Tasks: scheduledtask; StatusMsg: "Creating scheduled task..."
-Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; WorkingDir: "{#ConfigDir}"; Description: "Open the oeleo status page to check the settings"; Flags: postinstall nowait skipifsilent unchecked
+; Standard users may start (not change) the task: the page's "Run now" button.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\allow-users-run-task.ps1"""; Flags: runhidden; Tasks: scheduledtask
+Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"" --run-task ""{#TaskName}"""; WorkingDir: "{#ConfigDir}"; Description: "Open the oeleo status page to check the settings"; Flags: postinstall nowait skipifsilent unchecked runasoriginaluser; Tasks: scheduledtask
+Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; WorkingDir: "{#ConfigDir}"; Description: "Open the oeleo status page to check the settings"; Flags: postinstall nowait skipifsilent unchecked runasoriginaluser; Tasks: not scheduledtask
 
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN ""{#TaskName}"""; Flags: runhidden; RunOnceId: "DeleteOeleoTask"

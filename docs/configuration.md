@@ -128,6 +128,7 @@ oeleo talks to SharePoint through Microsoft Graph with MSAL (modern authenticati
 - `OELEO_SHAREPOINT_TENANT_ID`: Entra ID tenant id.
 - `OELEO_SHAREPOINT_CLIENT_ID`: application (client) id of an app registration.
 - `OELEO_SHAREPOINT_CLIENT_SECRET`: set for unattended app-only access (application permission `Sites.Selected` granted on the site, or `Sites.ReadWrite.All`). Leave unset to sign in once with a device code, which works with MFA; the app then needs the delegated `Files.ReadWrite.All` and `Sites.ReadWrite.All` permissions and "Allow public client flows".
+- `OELEO_SYSTEM_CERTS`: verify HTTPS against the operating system's certificate store (default `true`, via `truststore`). Needed behind company proxies that inspect TLS or with in-house root certificates; set `false` to use Python's certifi bundle.
 - `OELEO_SHAREPOINT_TOKEN_CACHE`: where the device-code sign-in is remembered (default `~/.oeleo/msal_token_cache.json`). Protect this file like a password.
 
 ### App settings (`app/oa.pyw`)

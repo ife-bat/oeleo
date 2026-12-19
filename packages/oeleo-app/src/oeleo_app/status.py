@@ -163,6 +163,23 @@ def log_file(settings: oeleo_config.Config) -> Optional[Path]:
 # --- run now --------------------------------------------------------------
 
 
+def start_task(task_name: str, timeout: float = 60) -> Tuple[int, str]:
+    """Start a Windows scheduled task now (the installer's `oeleo\\Run`).
+
+    Used for "Run now" on installed PCs: the transfer then runs as the task's
+    account with the protected settings, not with the rights of whoever has
+    the status page open. The installer lets users start (not change) it.
+    """
+    result = subprocess.run(
+        ["schtasks", "/Run", "/TN", task_name],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+    return result.returncode, (result.stdout + result.stderr).strip()
+
+
 def run_once(cfg_path: Path, timeout: float = 3600) -> Tuple[int, str]:
     """Run one transfer pass as a separate `oeleo run` process.
 

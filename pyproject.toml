@@ -39,6 +39,8 @@ ssh = [
 sharepoint = [
     "msal>=1.40.0",
     "requests>=2.34.2",
+    # Use the OS certificate store (company proxies / in-house root CAs).
+    "truststore>=0.10",
 ]
 rich = [
     "rich",

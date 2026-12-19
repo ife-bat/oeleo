@@ -1108,6 +1108,7 @@ all = [
     { name = "pystray" },
     { name = "requests" },
     { name = "rich" },
+    { name = "truststore" },
     { name = "watchdog" },
 ]
 rich = [
@@ -1116,6 +1117,7 @@ rich = [
 sharepoint = [
     { name = "msal" },
     { name = "requests" },
+    { name = "truststore" },
 ]
 ssh = [
     { name = "fabric" },
@@ -1151,6 +1153,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "requests", marker = "extra == 'sharepoint'", specifier = ">=2.34.2" },
     { name = "rich", marker = "extra == 'rich'" },
+    { name = "truststore", marker = "extra == 'sharepoint'", specifier = ">=0.10" },
     { name = "watchdog", marker = "extra == 'watch'", specifier = ">=7.1.1" },
 ]
 provides-extras = ["ssh", "sharepoint", "rich", "watch", "tray", "all"]

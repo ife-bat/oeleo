@@ -34,15 +34,27 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-browser", action="store_true", help="Do not open a browser."
     )
+    parser.add_argument(
+        "--run-task",
+        default=None,
+        metavar="NAME",
+        help="Windows scheduled task that 'Run now' starts (the installer's "
+        "oeleo\\Run), instead of running the transfer with your own rights.",
+    )
     return parser
 
 
-def _ensure_streams() -> None:
-    """pythonw.exe (used by the Start menu shortcut) has no stdout/stderr."""
+def _ensure_streams() -> bool:
+    """pythonw.exe (used by the Start menu shortcut) has no stdout/stderr.
+
+    Returns True when there was no console (so messages need a dialog).
+    """
     if sys.stdout is None or sys.stderr is None:
         devnull = open(os.devnull, "w")
         sys.stdout = sys.stdout or devnull
         sys.stderr = sys.stderr or devnull
+        return True
+    return False
 
 
 ELEVATED_MESSAGE = (
@@ -53,13 +65,15 @@ ELEVATED_MESSAGE = (
 )
 
 
-def _refuse_if_elevated() -> bool:
+def _refuse_if_elevated(no_console: bool = False) -> bool:
     from oeleo_app.status import is_elevated
 
     if not is_elevated():
         return False
     print(ELEVATED_MESSAGE, file=sys.stderr)
-    try:  # pythonw.exe has no console, so also show a message box
+    if not no_console:
+        return True
+    try:  # pythonw.exe has no console, so show a message box instead
         import ctypes
 
         ctypes.windll.user32.MessageBoxW(None, ELEVATED_MESSAGE, "oeleo", 0x30)
@@ -69,9 +83,9 @@ def _refuse_if_elevated() -> bool:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    _ensure_streams()
+    no_console = _ensure_streams()
     args = build_parser().parse_args(argv)
-    if _refuse_if_elevated():
+    if _refuse_if_elevated(no_console):
         return 1
     # Never search parent folders for .env, and load none with an explicit
     # --config (the installed shortcut), so the protected config file wins.
@@ -97,7 +111,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"oeleo status page: http://{args.host}:{args.port}{path}", flush=True)
 
     ui.run(
-        build_root(cfg_path, token=token),
+        build_root(cfg_path, token=token, run_task=args.run_task),
         host=args.host,
         port=args.port,
         title="oeleo",
