@@ -4,7 +4,36 @@ import shutil
 import os
 from pathlib import Path
 
+from oeleo.tools import temporary_name
+
 log = logging.getLogger("oeleo")
+
+
+def atomic_copy(path: Path, to: Path, make_dirs: bool = False) -> bool:
+    """Copy to a hidden temporary name next to ``to``, then rename into place.
+
+    Readers of the destination never see a half-written file: the final name
+    appears only when the copy is complete (``os.replace`` is atomic on the
+    same file system, and replaces an existing file).
+    """
+    path = Path(path)
+    to = Path(to)
+    tmp = to.with_name(temporary_name(to.name))
+    try:
+        if path.is_dir():
+            raise IsADirectoryError(str(path))
+        if make_dirs:
+            to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, tmp)
+        os.replace(tmp, to)
+        return True
+    except OSError as e:
+        log.debug(f"Could not copy {path} to {to}: {e}")
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        return False
 
 
 def mock_mover(path: Path, to: Path, *args, **kwargs):

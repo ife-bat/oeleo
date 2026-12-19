@@ -10,6 +10,16 @@ The bookkeeping database contains one table called `filelist`:
 
 `processed_date` is when the file was last updated (the last time `oeleo` found a new checksum for it).
 
+Since v0.8:
+
+- `local_name` is the file's path **relative to the source folder**, with `/` separators (`2024/exp_12/data.csv`). Before, it was only the base name, so files with the same name in different sub-folders shared one row (BUG-02). For files directly in the source folder nothing changes.
+- New columns: `hash_algorithm` (empty means MD5, as written by older versions), `size` and `mtime` (used to skip hashing unchanged files).
+- Each `SimpleDbHandler` has its own database connection, so several workers with different databases can run in the same Python process.
+
+### Upgrading an older database
+
+Nothing to do. When an older database is opened, the new columns are added automatically. A row keyed by base name is taken over by the file whose relative path now identifies it, but only if the row's `external_name` is the destination that file is copied to, so a row is never given to the wrong file. Rows with MD5 checksums are rechecked once with MD5 and rewritten with SHA-256 if the file is unchanged, so switching algorithm never re-copies data.
+
 ## Status codes
 
 | code | meaning                       |
@@ -32,3 +42,7 @@ print(dump_db("oeleo-file-list.db", output_format="json"))
 ```
 
 Optional `code=` filters by status code. `output_format="human"` logs rows (legacy behaviour).
+
+## Transfer log
+
+The database holds the *current* state of each file. For a history of every copy, enable the transfer log (`OELEO_TRANSFER_LOG`); see [Transfers](transfers.md#transfer-log).

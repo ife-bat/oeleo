@@ -3,8 +3,9 @@
 import oeleo.connectors as connectors
 
 
-def test_sharepoint_connection_has_no_reconnect():
-    assert not hasattr(connectors.SharePointConnection, "reconnect")
+def test_shareplum_connection_class_is_gone():
+    # SharePlum was replaced by Microsoft Graph (oeleo.sharepoint).
+    assert not hasattr(connectors, "SharePointConnection")
 
 
 def test_connectors_have_no_delete_hooks():

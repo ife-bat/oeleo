@@ -1,5 +1,4 @@
 import getpass
-import hashlib
 import logging
 import os
 import shlex
@@ -10,14 +9,11 @@ from typing import Any, Protocol, Iterator, List, Union
 
 from fabric import Connection
 
-from shareplum import Site
-from shareplum import Office365
-from shareplum.site import Version
-from shareplum.errors import ShareplumRequestError
-
+from oeleo import tools
+from oeleo.errors import OeleoConnectionError, OeleoShutdown, OeleoTransferError
 from oeleo.filters import base_filter, additional_filtering
-from oeleo.movers import simple_mover, simple_recursive_mover
-from oeleo.utils import calculate_checksum
+from oeleo.movers import atomic_copy
+from oeleo.utils import calculate_checksum, resolve_hash_algorithm
 
 CONNECTION_RETRIES = 3
 
@@ -26,24 +22,6 @@ log = logging.getLogger("oeleo")
 
 FabricRunResult = Any
 Hash = str
-
-
-class OeleoConnectionError(Exception):
-    """Raised when a connection cannot be established or remote listing fails."""
-
-    pass
-
-
-class OeleoTransferError(Exception):
-    """Raised when a connected file operation (e.g. checksum) fails."""
-
-    pass
-
-
-class OeleoShutdown(Exception):
-    """Raised when the operator requests a clean shutdown (e.g. tray quit)."""
-
-    pass
 
 
 def register_password(pwd: str = None) -> None:
@@ -82,7 +60,7 @@ class Connector(Protocol):
     ) -> Union[Iterator[Path], List[Path]]:
         ...
 
-    def calculate_checksum(self, f: Path, hide: bool = True) -> Hash:
+    def calculate_checksum(self, f: Path, hide: bool = True, algorithm: str = None) -> Hash:
         ...
 
     def move_func(self, path: Path, to: Path, *args, **kwargs) -> bool:
@@ -106,6 +84,8 @@ class LocalConnector(Connector):
 
         self.directory = Path(self.directory)
         self.include_subdirs = kwargs.pop("include_subdirs", False)
+        self.copy_tool = tools.resolve_copy_tool(kwargs.pop("copy_tool", None))
+        self._active_tool = None
 
     def __str__(self):
         return f"LocalConnector\n{self.directory=}\n"
@@ -152,24 +132,44 @@ class LocalConnector(Connector):
         file_list = base_filter(
             self.directory, extension=glob_pattern, base_filter_func=base_filter_func
         )
-        logging.debug(f"Got {file_list} files")
+        file_list = (f for f in file_list if not tools.is_temporary_name(f))
 
         if additional_filters := kwargs.get("additional_filters"):
-            file_list = additional_filtering(file_list, additional_filters)
+            file_list = additional_filtering(
+                file_list, additional_filters, base=self.directory
+            )
         return file_list
 
-    def calculate_checksum(self, f: Path, hide: bool = True) -> Hash:
-        return calculate_checksum(f)
+    def calculate_checksum(self, f: Path, hide: bool = True, algorithm: str = None) -> Hash:
+        return calculate_checksum(f, algorithm)
+
+    @property
+    def active_tool(self) -> str:
+        """The copy program in use: 'robocopy' or 'builtin' (Python)."""
+        if self._active_tool is None:
+            self._active_tool = "builtin"
+            if self.copy_tool in ("auto", "robocopy"):
+                if tools.robocopy_available():
+                    self._active_tool = "robocopy"
+                elif self.copy_tool == "robocopy":
+                    log.warning("robocopy requested but not found; using built-in copy")
+            elif self.copy_tool == "rsync":
+                log.info("rsync is only used for SSH destinations; using built-in copy")
+            log.debug(f"LocalConnector copy tool: {self._active_tool}")
+        return self._active_tool
 
     def move_func(self, path: Path, to: Path, *args, **kwargs) -> bool:
-        log.debug("\nmove_func function for LocalConnector")
-        log.debug(f"{path=}")
-        log.debug(f"{to=}")
-        log.debug(f"{self.directory}")
-        log.debug(f"{self.include_subdirs=}")
+        """Copy ``path`` to ``to`` without ever exposing a half-written file."""
+        log.debug(f"LocalConnector copy {path} -> {to} ({self.active_tool})")
         if self.include_subdirs:
-            return simple_recursive_mover(path, to, *args, **kwargs)
-        return simple_mover(path, to, *args, **kwargs)
+            try:
+                Path(to).parent.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                log.debug(f"Could not create {Path(to).parent}: {e}")
+                return False
+        if self.active_tool == "robocopy":
+            return tools.robocopy_copy(path, to, tools.env_args("OELEO_ROBOCOPY_ARGS"))
+        return atomic_copy(path, to)
 
 
 class SSHConnector(Connector):
@@ -183,6 +183,7 @@ class SSHConnector(Connector):
         is_posix=True,
         use_password=False,
         include_subdirs=False,
+        copy_tool=None,
     ):
         self.use_password = use_password
         if self.use_password:
@@ -208,6 +209,8 @@ class SSHConnector(Connector):
 
         self.is_posix = is_posix
         self.include_subdirs = include_subdirs
+        self.copy_tool = tools.resolve_copy_tool(copy_tool)
+        self._active_tool = None
         self.c = None
         self._validate()
 
@@ -219,6 +222,7 @@ class SSHConnector(Connector):
         text += f"{self.is_posix=}\n"
         text += f"{self.use_password=}\n"
         text += f"{self.include_subdirs=}\n"
+        text += f"{self.copy_tool=}\n"
         text += f"{self.c=}\n"
 
         return text
@@ -345,11 +349,13 @@ class SSHConnector(Connector):
             self.connect()
 
         max_depth = None if self.include_subdirs else 1
-        file_list = self._list_content(
-            f"*{glob_pattern}",
-            hide=True,
-            max_depth=max_depth,
-        )
+        patterns = glob_pattern if isinstance(glob_pattern, list) else [glob_pattern]
+        file_list = []
+        for pattern in patterns:
+            file_list.extend(
+                self._list_content(f"*{pattern}", hide=True, max_depth=max_depth)
+            )
+        file_list = [f for f in file_list if not tools.is_temporary_name(f)]
 
         # experimental feature:
         if additional_filters := kwargs.get("additional_filters"):
@@ -402,12 +408,14 @@ class SSHConnector(Connector):
             return []
         return [line for line in stdout.split("\n") if line]
 
-    def calculate_checksum(self, f, hide=True):
+    def calculate_checksum(self, f, hide=True, algorithm: str = None):
+        """Hash a remote file with the server's ``<algorithm>sum`` (e.g. sha256sum)."""
         if self.c is None:  # make this as a decorator ("@connected")
             log.debug("Connecting ...")
             self.connect()
 
-        cmd = f"md5sum {self._remote_shell_token(self.directory / f)}"
+        algorithm = resolve_hash_algorithm(algorithm)
+        cmd = f"{algorithm}sum {self._remote_shell_token(self.directory / f)}"
         try:
             result = self.c.run(cmd, hide=hide, in_stream=False)
         except OeleoTransferError:
@@ -443,7 +451,89 @@ class SSHConnector(Connector):
         log.debug(f"Ensuring remote dir exists: {remote_dir}")
         self.c.run(cmd, hide=True, in_stream=False)
 
+    @property
+    def active_tool(self) -> str:
+        """The copy program in use: 'rsync' or 'builtin' (SFTP)."""
+        if self._active_tool is None:
+            self._active_tool = self._choose_tool()
+            log.info(f"SSHConnector copy tool: {self._active_tool}")
+        return self._active_tool
+
+    def _choose_tool(self) -> str:
+        if self.copy_tool not in ("auto", "rsync"):
+            return "builtin"
+        explicit = self.copy_tool == "rsync"
+        if self.copy_tool == "auto" and sys.platform == "win32":
+            # Windows rsync builds need path translation; only use when asked for.
+            return "builtin"
+        reason = None
+        if self.use_password:
+            reason = "rsync needs key-based login (password login is in use)"
+        elif not self.is_posix:
+            reason = "rsync is only supported for POSIX servers"
+        elif not tools.rsync_local_available():
+            reason = "rsync or ssh is not installed on this machine"
+        elif not self._remote_has_rsync():
+            reason = "rsync is not installed on the server"
+        elif not tools.ssh_login_works(
+            self.username,
+            self.host,
+            os.environ.get("OELEO_KEY_FILENAME"),
+            tools.env_args("OELEO_SSH_ARGS"),
+        ):
+            reason = (
+                "ssh cannot log in without prompting; the server's host key must be "
+                "in ~/.ssh/known_hosts (see oeleo.tools.build_ssh_command)"
+            )
+        if reason is None:
+            return "rsync"
+        (log.warning if explicit else log.debug)(f"Not using rsync: {reason}")
+        return "builtin"
+
+    def _remote_has_rsync(self) -> bool:
+        try:
+            if self.c is None:
+                self.connect()
+            result = self.c.run(
+                "command -v rsync", hide=True, in_stream=False, warn=True
+            )
+            return bool(result.ok and (result.stdout or "").strip())
+        except Exception as e:
+            log.debug(f"Could not probe for rsync on the server: {e}")
+            return False
+
+    def _rsync_put(self, path: Path, to) -> bool:
+        cmd = tools.build_rsync_command(
+            path,
+            str(to),
+            username=self.username,
+            host=self.host,
+            key_filename=os.environ.get("OELEO_KEY_FILENAME"),
+            extra_ssh_args=tools.env_args("OELEO_SSH_ARGS"),
+            extra_rsync_args=tools.env_args("OELEO_RSYNC_ARGS"),
+        )
+        return tools.rsync_copy(cmd)
+
+    def _sftp_put(self, path: Path, to) -> None:
+        """Upload to a hidden temporary name, then rename over the final name."""
+        tmp = to.parent / tools.temporary_name(to.name)
+        self.c.put(str(path), remote=str(tmp))
+        sftp = self.c.sftp()
+        try:
+            sftp.posix_rename(str(tmp), str(to))
+        except IOError:
+            # Server without the posix-rename extension (e.g. Windows OpenSSH).
+            try:
+                sftp.remove(str(to))
+            except IOError:
+                pass
+            sftp.rename(str(tmp), str(to))
+
     def move_func(self, path: Path, to: Path, *args, **kwargs) -> bool:
+        """Copy one file; readers on the server never see a half-written file.
+
+        With rsync, unchanged parts of an existing remote file are not sent again.
+        """
         exceptions = []
         if self.c is None:  # make this as a decorator ("@connected")
             log.debug("Connecting ...")
@@ -452,8 +542,12 @@ class SSHConnector(Connector):
         for i in range(CONNECTION_RETRIES):
             try:
                 self._ensure_remote_dir(to.parent)
-                log.debug(f"Copying {path} to {to}")
-                self.c.put(str(path), remote=str(to))
+                log.debug(f"Copying {path} to {to} ({self.active_tool})")
+                if self.active_tool == "rsync":
+                    if self._rsync_put(path, to):
+                        return True
+                    raise OeleoTransferError("rsync failed")
+                self._sftp_put(path, to)
                 return True
             except Exception as e:
                 log.debug(f"Got an exception during moving file: {e}")
@@ -469,117 +563,5 @@ class SSHConnector(Connector):
         return False
 
 
-class SharePointConnection:
-    def __init__(self, url, site_name, username, password, doc_library):
-        self.site_url = "/".join([url, "sites", site_name])
-        self.authcookie = Office365(
-            url, username=username, password=password
-        ).GetCookies()
-
-        self.site = Site(
-            self.site_url, version=Version.v365, authcookie=self.authcookie
-        )
-        self.folder = self.site.Folder(doc_library)
-
-    def close(self):
-        pass
-
-
-class SharePointConnector(Connector):
-    def __init__(
-        self,
-        username=None,
-        host=None,
-        url=None,
-        directory=None,
-    ):
-        self.username = username or os.environ["OELEO_USERNAME"]
-        self.session_password = os.environ["OELEO_PASSWORD"]
-        self.url = url or os.environ["OELEO_SHAREPOINT_URL"]
-
-        self.site_name = host or os.environ["OELEO_SHAREPOINT_SITENAME"]
-        self.directory = directory or os.environ["OELEO_SHAREPOINT_DOC_LIBRARY"]
-        self.connection = None
-
-    def __str__(self):
-        text = "SharePointConnector"
-        text += f"{self.username=}\n"
-        text += f"{self.url=}\n"
-        text += f"{self.site_name=}\n"
-        text += f"{self.directory=}\n"
-        text += f"{self.connection=}\n"
-
-        return text
-
-    def connect(self, **kwargs) -> None:
-        self.connection = SharePointConnection(
-            url=self.url,
-            site_name=self.site_name,
-            username=self.username,
-            password=self.session_password,
-            doc_library=self.directory,
-        )
-
-    def close(self):
-        self.connection.close()
-
-    def ensure_connection(self) -> None:
-        try:
-            if self.connection is None:
-                self.connect()
-            # Touch the doc library listing; any transport/auth failure aborts.
-            _ = self.connection.folder.files
-        except OeleoConnectionError:
-            raise
-        except Exception as e:
-            raise OeleoConnectionError(
-                "SharePoint destination not available"
-            ) from e
-
-    def base_filter_sub_method(
-        self, glob_pattern: str = "", **kwargs: Any
-    ) -> List[Path]:
-        file_list = []
-        request = self.connection.folder.files
-        for f in request:
-            filename = f.get("Name", "")
-            if filename and glob_pattern in filename:
-                file_list.append(Path(filename))
-        return file_list
-
-    def calculate_checksum(self, f: Path, hide=True):
-        try:
-            b = self.connection.folder.get_file(f.name)
-        except ShareplumRequestError as e:
-            raise OeleoTransferError(
-                f"Failed to calculate checksum for {f}"
-            ) from e
-        except Exception as e:
-            raise OeleoTransferError(
-                f"Failed to calculate checksum for {f}"
-            ) from e
-
-        file_hash = hashlib.md5(b)
-        return file_hash.hexdigest()
-
-    def move_func(self, path: Path, to: Path, *args, **kwargs) -> bool:
-        try:
-            log.debug(f"Copying {path} to {to}")
-            file_content = path.read_bytes()
-            self.connection.folder.upload_file(file_content, path.name)
-
-        except ShareplumRequestError as e:
-            log.debug("GOT A ShareplumRequestError EXCEPTION DURING COPYING FILE")
-            log.debug(f"FROM     : {path}")
-            log.debug(f"TO       : {to}")
-            log.debug(f"EXCEPTION: {e}")
-            return False
-
-        except Exception as e:
-            log.debug("GOT AN EXCEPTION DURING COPYING FILE")
-            log.debug(f"FROM     : {path}")
-            log.debug(f"TO       : {to}")
-            log.debug(f"EXCEPTION: {e}")
-            return False
-
-        return True
+# SharePoint now uses Microsoft Graph with modern authentication (see sharepoint.py).
+from oeleo.sharepoint import SharePointConnector  # noqa: E402,F401

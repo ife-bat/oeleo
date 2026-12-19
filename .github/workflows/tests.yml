@@ -21,7 +21,7 @@ jobs:
         uses: astral-sh/setup-uv@v7
 
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --extra watch
 
       - name: Run unit tests (exclude ssh)
         run: uv run pytest -m "not ssh"
@@ -53,7 +53,7 @@ jobs:
         uses: astral-sh/setup-uv@v7
 
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --extra watch
 
       - name: Wait for SSH service
         run: |

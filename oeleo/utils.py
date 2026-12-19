@@ -38,12 +38,46 @@ def to_bool(value):
     raise ValueError(f"Could not convert {value} to a boolean")
 
 
-def calculate_checksum(file_path: Path) -> str:
+SUPPORTED_HASH_ALGORITHMS = ("md5", "sha1", "sha256", "sha512")
+DEFAULT_HASH_ALGORITHM = "sha256"
+_HASH_CHUNK_SIZE = 1024 * 1024
+
+
+def resolve_hash_algorithm(algorithm: str = None) -> str:
+    """Return a validated hash algorithm name.
+
+    Order: explicit argument, then ``OELEO_HASH_ALGORITHM``, then ``sha256``.
+    """
+    algorithm = algorithm or os.environ.get("OELEO_HASH_ALGORITHM") or DEFAULT_HASH_ALGORITHM
+    algorithm = algorithm.lower()
+    if algorithm not in SUPPORTED_HASH_ALGORITHMS:
+        raise ValueError(
+            f"unsupported hash algorithm {algorithm!r}; "
+            f"expected one of {SUPPORTED_HASH_ALGORITHMS}"
+        )
+    return algorithm
+
+
+def calculate_checksum(file_path: Path, algorithm: str = None) -> str:
+    """Hash a local file (SHA-256 unless another algorithm is given)."""
+    file_hash = hashlib.new(resolve_hash_algorithm(algorithm))
     with open(file_path, "rb") as f:
-        file_hash = hashlib.md5()
-        while chunk := f.read(8192):
+        while chunk := f.read(_HASH_CHUNK_SIZE):
             file_hash.update(chunk)
     return file_hash.hexdigest()
+
+
+def resolve_setting(value, env_name: str, default, cast=None):
+    """Resolve a setting: explicit value, then environment variable, then default.
+
+    ``cast`` converts the environment string (for example ``to_bool`` or ``float``).
+    """
+    if value is not None:
+        return value
+    raw = os.environ.get(env_name)
+    if raw is None or raw == "":
+        return default
+    return cast(raw) if cast is not None else raw
 
 
 def get_log_path(logdir=None) -> Path:
@@ -99,6 +133,9 @@ _DUMP_ROW_FIELDS = (
     "local_name",
     "external_name",
     "checksum",
+    "hash_algorithm",
+    "size",
+    "mtime",
     "code",
     "processed_date",
 )
@@ -177,6 +214,9 @@ def _filelist_rows(bookkeeper, code=None):
                 "local_name": record.local_name,
                 "external_name": record.external_name,
                 "checksum": record.checksum,
+                "hash_algorithm": record.hash_algorithm,
+                "size": record.size,
+                "mtime": record.mtime,
                 "code": record.code,
                 "processed_date": str(record.processed_date)
                 if record.processed_date is not None

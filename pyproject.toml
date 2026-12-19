@@ -1,6 +1,6 @@
 [project]
 name = "oeleo"
-version = "0.7.0"
+version = "0.8.0"
 description = "A one-eyed tool to copy files with."
 authors = [{ name = "jepegit", email = "jepe@ife.no" }]
 license = { text = "MIT" }
@@ -23,7 +23,8 @@ dependencies = [
     "python-dotenv>=1.2.2",
     "rich",
     "Fabric",
-    "SharePlum",
+    "msal>=1.40.0",
+    "requests>=2.34.2",
 ]
 
 [project.urls]
@@ -33,6 +34,10 @@ Repository = "https://github.com/ife-bat/oeleo"
 [project.optional-dependencies]
 all = [
     "pystray>=0.19.5,<0.20.0",
+    "watchdog>=7.1.1",
+]
+watch = [
+    "watchdog>=7.1.1",
 ]
 
 [build-system]

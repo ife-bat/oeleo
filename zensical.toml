@@ -13,6 +13,7 @@ nav = [
   {"Install" = "install.md"},
   {"Usage" = "usage.md"},
   {"Configuration" = "configuration.md"},
+  {"Transfers" = "transfers.md"},
   {"Database" = "database.md"},
   {"Development" = "development.md"},
 ]

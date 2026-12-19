@@ -70,6 +70,8 @@ include_subdirs = os.environ.get("OA_INCLUDE_SUBDIRS", False)
 include_subdirs = to_bool(include_subdirs)
 external_subdirs = os.environ.get("OA_EXTERNAL_SUBDIRS", False)
 external_subdirs = to_bool(external_subdirs)
+watch = to_bool(os.environ.get("OA_WATCH", False))
+watch_settle_seconds = float(os.environ.get("OA_WATCH_SETTLE_SECONDS", 10))
 
 my_filters = [
     (
@@ -92,6 +94,7 @@ log.debug(f"{from_year=}")
 log.debug(f"{from_month=}")
 log.debug(f"{max_run_intervals=}")
 log.debug(f"{hours_sleep=}")
+log.debug(f"{watch=}")
 
 
 def ssh_connection():
@@ -115,6 +118,8 @@ def ssh_connection():
         max_run_intervals=max_run_intervals,
         additional_filters=my_filters,
         add_check=add_check,
+        watch=watch,
+        settle_time=watch_settle_seconds,
     )
     log.debug("*A2O* starting scheduler")
     try:
@@ -130,7 +135,11 @@ def single_ssh_connection():
         reporter = LogReporter()
 
     log.debug("*A2O* creating worker")
-    worker = ssh_worker(reporter=reporter)
+    worker = ssh_worker(
+        reporter=reporter,
+        include_subdirs=include_subdirs,
+        external_subdirs=external_subdirs,
+    )
     log.debug(f"*A2O* connecting to db ({worker.bookkeeper.db_name})")
     worker.connect_to_db()
     if add_check:

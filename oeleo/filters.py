@@ -1,3 +1,4 @@
+import fnmatch
 import logging
 from datetime import datetime
 from functools import partial
@@ -53,6 +54,52 @@ def filter_on_not_after(path: Union[Path, str], value: datetime):
         return False
 
 
+def relative_posix(path: Union[Path, str], base: Union[Path, str, None] = None) -> str:
+    """Path relative to ``base`` in POSIX form, or the full POSIX path if not below it."""
+    path = Path(path)
+    if base is not None:
+        try:
+            return path.relative_to(base).as_posix()
+        except ValueError:
+            pass
+    return path.as_posix()
+
+
+def filter_on_path_contains(path, value, base=None):
+    """Keep files whose relative path contains any of the values (e.g. 'exp_12/')."""
+    rel = relative_posix(path, base)
+    v = value if isinstance(value, list) else [value]
+    return any(vv in rel for vv in v)
+
+
+def filter_on_path_not_contains(path, value, base=None):
+    rel = relative_posix(path, base)
+    v = value if isinstance(value, list) else [value]
+    return not any(vv in rel for vv in v)
+
+
+def filter_on_path_startswith(path, value, base=None):
+    """Keep files whose relative path starts with any of the values (e.g. '2024/')."""
+    rel = relative_posix(path, base)
+    v = value if isinstance(value, list) else [value]
+    return any(rel.startswith(vv) for vv in v)
+
+
+def filter_on_path_glob(path, value, base=None):
+    """Keep files whose relative path matches any glob pattern (e.g. 'exp_*/data.csv')."""
+    rel = relative_posix(path, base)
+    v = value if isinstance(value, list) else [value]
+    return any(fnmatch.fnmatchcase(rel, vv) for vv in v)
+
+
+# Filters that look at the path relative to the source folder (need ``base``).
+PATH_FILTERS = {
+    "path_contains": filter_on_path_contains,
+    "path_not_contains": filter_on_path_not_contains,
+    "path_startswith": filter_on_path_startswith,
+    "path_glob": filter_on_path_glob,
+}
+
 FILTERS = {
     "startswith": filter_on_startswith,
     "contains": filter_on_contains,
@@ -61,6 +108,7 @@ FILTERS = {
     "callable": filter_on_callable,
     "not_before": filter_on_not_before,
     "not_after": filter_on_not_after,
+    **PATH_FILTERS,
 }
 
 FilterFunction = Any
@@ -93,10 +141,16 @@ def base_filter(
 def additional_filtering(
     file_list: Iterable[Union[Path, str]],
     additional_filters: Iterable[FilterTuple] = None,
+    base: Union[Path, str, None] = None,
 ) -> Iterable:
+    """Apply named filters. ``base`` is the source folder, used by the path_* filters."""
     for filter_name, filter_val in additional_filters:
         filter_func = FILTERS[filter_name]
-        file_list = filter(partial(filter_func, value=filter_val), file_list)
+        if filter_name in PATH_FILTERS:
+            func = partial(filter_func, value=filter_val, base=base)
+        else:
+            func = partial(filter_func, value=filter_val)
+        file_list = filter(func, file_list)
     return file_list
 
 

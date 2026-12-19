@@ -79,7 +79,7 @@ def test_local_connector_filter(local_tmp_path):
 def test_local_connector_calc_checksum(local_file_tmp_path):
     local_connector = LocalConnector(local_file_tmp_path.parent)
     assert local_connector.directory.is_dir()
-    checksum = local_connector.calculate_checksum(local_file_tmp_path)
+    checksum = local_connector.calculate_checksum(local_file_tmp_path, algorithm="md5")
     assert checksum == "7920697396c631989f51a80df0813e86"
 
 
@@ -125,7 +125,7 @@ def test_sharepoint_connector():
 
 def test_calculate_checksum(local_file_tmp_path):
     assert (
-        utils.calculate_checksum(local_file_tmp_path)
+        utils.calculate_checksum(local_file_tmp_path, "md5")
         == pytest.checksum_local_file_tmp_path
     )
 
