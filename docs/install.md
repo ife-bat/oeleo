@@ -39,6 +39,10 @@ oeleo run --dry-run --env-file my.env
 oeleo dump-db --format csv --output filelist.csv
 ```
 
+## Instrument PCs (offline Windows installer)
+
+For PCs without Python, or without internet, use `oeleo-setup-<version>.exe`. It bundles Python, oeleo with all extras and the status page, sets up a scheduled task that runs `oeleo run` every 30 minutes, and keeps settings in `C:\ProgramData\oeleo\oeleo.toml`. See [installer/README.md](https://github.com/ife-bat/oeleo/blob/main/installer/README.md).
+
 ## Status and settings page (GUI)
 
 The GUI is a separate package, so it never weighs down a plain `oeleo` install:

@@ -7,6 +7,7 @@ oeleo-app --host 0.0.0.0     # reachable from other PCs: see the warning below
 """
 
 import argparse
+import os
 import sys
 from typing import List, Optional
 
@@ -37,7 +38,16 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _ensure_streams() -> None:
+    """pythonw.exe (used by the Start menu shortcut) has no stdout/stderr."""
+    if sys.stdout is None or sys.stderr is None:
+        devnull = open(os.devnull, "w")
+        sys.stdout = sys.stdout or devnull
+        sys.stderr = sys.stderr or devnull
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    _ensure_streams()
     args = build_parser().parse_args(argv)
     dotenv.load_dotenv(dotenv.find_dotenv(usecwd=True))
     cfg_path = status.config_path(args.config)
