@@ -63,6 +63,8 @@ starts_with = ["cell", "batch"]  # joined with ";"
 
 **Precedence**, highest first: environment variables, the `.env` file, the config file. A value in the config file never replaces one that is already set.
 
+**Which `.env` the command line reads:** the file given with `--env-file`; otherwise `.env` in the current folder only (parent folders are not searched); and none at all when `--config` is given, so an explicit config file cannot be overridden by a stray `.env`.
+
 **From the command line:**
 
 ```bash

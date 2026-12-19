@@ -26,6 +26,15 @@ user who could change them could make SYSTEM copy any file anywhere. The
 installer therefore lets only SYSTEM and administrators write
 `C:\ProgramData\oeleo`; users can read it.
 
+On the first install, a settings file that is already in `C:\ProgramData\oeleo`
+(left by an earlier install or created by someone else) is renamed to
+`oeleo.toml.untrusted-<date>` and the template is used instead. Copy settings
+back from it after checking them. Upgrades keep the settings file.
+
+`oeleo` and the status page never search parent folders for a `.env` file, and
+load none when started with `--config` (as the scheduled task and the Start menu
+shortcut are), so a stray `.env` cannot override the protected settings.
+
 The page also has no login. Each start makes a secret link
 (`http://127.0.0.1:8765/?token=...`) and opens it in the browser; other users
 of the same PC cannot use the page without that link.

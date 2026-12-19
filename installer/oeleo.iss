@@ -16,9 +16,10 @@
 #define ConfigDir "{commonappdata}\oeleo"
 #define ConfigFile "{commonappdata}\oeleo\oeleo.toml"
 #define TaskName "oeleo\Run"
+#define AppIdBare "6F2B3C1E-8A4D-4C55-9E21-0E1E5A0B7C42"
 
 [Setup]
-AppId={{6F2B3C1E-8A4D-4C55-9E21-0E1E5A0B7C42}
+AppId={{{#AppIdBare}}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=IFE
@@ -70,10 +71,40 @@ Name: "{autodesktop}\oeleo status page"; Filename: "{app}\python\pythonw.exe"; P
 [Run]
 ; Lock the settings folder down: only SYSTEM and administrators may change it,
 ; users may read it. (ProgramData otherwise lets users create files there.)
-Filename: "{sys}\icacls.exe"; Parameters: """{#ConfigDir}"" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F /grant:r *S-1-5-32-544:(OI)(CI)F /grant:r *S-1-5-32-545:(OI)(CI)RX"; Flags: runhidden; StatusMsg: "Setting permissions..."
+; 1. Administrators own the folder and everything in it, so no user keeps
+;    WRITE_DAC on a file they created before installing.
+Filename: "{sys}\icacls.exe"; Parameters: """{#ConfigDir}"" /setowner *S-1-5-32-544 /T /C"; Flags: runhidden; StatusMsg: "Setting permissions..."
+; 2. The folder gets only these permissions (nothing inherited from ProgramData).
+Filename: "{sys}\icacls.exe"; Parameters: """{#ConfigDir}"" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F /grant:r *S-1-5-32-544:(OI)(CI)F /grant:r *S-1-5-32-545:(OI)(CI)RX"; Flags: runhidden
+; 3. Everything inside drops its own permissions and inherits from the folder.
+Filename: "{sys}\icacls.exe"; Parameters: """{#ConfigDir}\*"" /reset /T /C"; Flags: runhidden
 ; One transfer pass every 30 minutes. The task runs `oeleo run` with the shared settings.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Create /F /TN ""{#TaskName}"" /SC MINUTE /MO 30 /RU SYSTEM /TR ""\""{app}\python\python.exe\"" -m oeleo.cli --config {#ConfigFile} run"""; Flags: runhidden; Tasks: scheduledtask; StatusMsg: "Creating scheduled task..."
 Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; WorkingDir: "{#ConfigDir}"; Description: "Open the oeleo status page to check the settings"; Flags: postinstall nowait skipifsilent unchecked
 
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN ""{#TaskName}"""; Flags: runhidden; RunOnceId: "DeleteOeleoTask"
+
+[Code]
+// A settings file that exists before oeleo was ever installed was not written
+// by this installer or an administrator using oeleo: anyone may have created
+// it. Move it aside so the SYSTEM task starts from the template instead.
+function OeleoWasInstalled(): Boolean;
+begin
+  Result := RegKeyExists(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{{#AppIdBare}}_is1');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Cfg: String;
+begin
+  if (CurStep = ssInstall) and not OeleoWasInstalled() then
+  begin
+    Cfg := ExpandConstant('{#ConfigFile}');
+    if FileExists(Cfg) then
+    begin
+      RenameFile(Cfg, Cfg + '.untrusted-' + GetDateTimeString('yyyymmddhhnnss', #0, #0));
+      Log('Moved pre-existing settings file aside: ' + Cfg);
+    end;
+  end;
+end;

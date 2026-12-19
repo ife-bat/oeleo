@@ -22,8 +22,6 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-import dotenv
-
 import oeleo
 
 TARGETS = ("local", "ssh", "sharepoint")
@@ -130,7 +128,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--env-file",
         default=None,
-        help="Read settings from this .env file (default: .env in the current folder).",
+        help="Read settings from this .env file (default: .env in the current "
+        "folder, and none when --config is given).",
     )
     parser.add_argument(
         "--config",
@@ -200,15 +199,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.env_file:
-        dotenv.load_dotenv(args.env_file)
-    else:
-        dotenv.load_dotenv(dotenv.find_dotenv(usecwd=True))
+    from oeleo.config import apply_config, load_env_file
 
-    from oeleo.config import apply_config
-
-    # Applied after .env and without overriding, so the environment wins.
+    # .env first, then the config file without overriding: the environment wins.
     try:
+        load_env_file(args.env_file, args.config)
         args.config_used = apply_config(args.config)
     except (FileNotFoundError, ValueError) as e:
         print(f"oeleo: {e}", file=sys.stderr)

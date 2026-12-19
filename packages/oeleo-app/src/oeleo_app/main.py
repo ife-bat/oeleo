@@ -11,7 +11,7 @@ import secrets
 import sys
 from typing import List, Optional
 
-import dotenv
+from oeleo.config import load_env_file
 
 from oeleo_app import status
 
@@ -48,7 +48,9 @@ def _ensure_streams() -> None:
 def main(argv: Optional[List[str]] = None) -> int:
     _ensure_streams()
     args = build_parser().parse_args(argv)
-    dotenv.load_dotenv(dotenv.find_dotenv(usecwd=True))
+    # Never search parent folders for .env, and load none with an explicit
+    # --config (the installed shortcut), so the protected config file wins.
+    load_env_file(config=args.config)
     cfg_path = status.config_path(args.config)
 
     if args.host not in ("127.0.0.1", "localhost"):

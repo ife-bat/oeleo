@@ -149,6 +149,35 @@ def env_to_config(
     return config
 
 
+def load_env_file(
+    env_file: Optional[PathLike] = None, config: Optional[PathLike] = None
+) -> Optional[Path]:
+    """Load a ``.env`` file the safe way for the command line and the GUI.
+
+    - ``env_file`` given: load exactly that file.
+    - else, with an explicit ``config`` (as installed services use): load nothing,
+      so a stray ``.env`` cannot override the protected config file.
+    - else: load ``.env`` from the current folder only. Parent folders are not
+      searched, because they may be writable by other users.
+
+    Returns the file that was loaded, or None.
+    """
+    import dotenv
+
+    if env_file:
+        path = Path(env_file)
+    elif config:
+        return None
+    else:
+        path = Path.cwd() / ".env"
+    if not path.is_file():
+        if env_file:
+            raise FileNotFoundError(f".env file not found: {path}")
+        return None
+    dotenv.load_dotenv(path)
+    return path
+
+
 def apply_config(
     path: Optional[PathLike] = None, override: bool = False
 ) -> Optional[Path]:
