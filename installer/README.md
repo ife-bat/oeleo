@@ -10,14 +10,25 @@ is downloaded during installation.
 | --- | --- |
 | Python + oeleo + oeleo-app | `C:\Program Files\oeleo\python` |
 | `oeleo.cmd` (command line) | `C:\Program Files\oeleo` |
-| Settings (kept on upgrade and uninstall) | `C:\ProgramData\oeleo\oeleo.toml` |
+| Settings (kept on upgrade and uninstall; admins write, users read) | `C:\ProgramData\oeleo\oeleo.toml` |
 | Database and logs (defaults in the template) | `C:\ProgramData\oeleo` |
 | `OELEO_CONFIG` machine variable | points at the settings file |
 | Start menu: "oeleo status page" | opens the NiceGUI page |
 | Scheduled task `oeleo\Run` (optional, on by default) | `oeleo run` every 30 minutes as SYSTEM |
 
-After installing, open **oeleo status page** from the Start menu, fill in the
-Settings tab and press Save. The next scheduled run picks the settings up.
+After installing, right-click **oeleo status page** in the Start menu, choose
+**Run as administrator**, fill in the Settings tab and press Save. The next
+scheduled run picks the settings up. Started normally, the page shows status
+and settings but cannot save them.
+
+Why administrator: the scheduled task runs as SYSTEM with these settings, so a
+user who could change them could make SYSTEM copy any file anywhere. The
+installer therefore lets only SYSTEM and administrators write
+`C:\ProgramData\oeleo`; users can read it.
+
+The page also has no login. Each start makes a secret link
+(`http://127.0.0.1:8765/?token=...`) and opens it in the browser; other users
+of the same PC cannot use the page without that link.
 
 Notes:
 

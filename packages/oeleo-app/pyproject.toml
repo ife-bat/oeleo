@@ -12,12 +12,6 @@ dependencies = [
     "nicegui>=3.0",
 ]
 
-[project.optional-dependencies]
-# Opens the page in its own window instead of the browser (pywebview).
-native = [
-    "pywebview>=5.0",
-]
-
 [project.scripts]
 oeleo-app = "oeleo_app.main:main"
 

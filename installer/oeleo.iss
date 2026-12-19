@@ -52,9 +52,10 @@ Source: "oeleo.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "oeleo.toml.template"; DestDir: "{#ConfigDir}"; DestName: "oeleo.toml"; Flags: onlyifdoesntexist uninsneveruninstall
 
 [Dirs]
-; Users may edit the settings and read the logs; the task (SYSTEM) writes there too.
-Name: "{#ConfigDir}"; Permissions: users-modify; Flags: uninsneveruninstall
-Name: "{#ConfigDir}\logs"; Permissions: users-modify; Flags: uninsneveruninstall
+; No extra permissions on purpose: the scheduled task runs as SYSTEM with these
+; settings, so only administrators may change them (users can read them).
+Name: "{#ConfigDir}"; Flags: uninsneveruninstall
+Name: "{#ConfigDir}\logs"; Flags: uninsneveruninstall
 
 [Registry]
 ; Lets `oeleo` and `oeleo-app` find the shared settings file for every user.
@@ -67,6 +68,9 @@ Name: "{group}\Uninstall oeleo"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\oeleo status page"; Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; IconFilename: "{app}\oeleo.ico"; WorkingDir: "{#ConfigDir}"; Tasks: desktopicon
 
 [Run]
+; Lock the settings folder down: only SYSTEM and administrators may change it,
+; users may read it. (ProgramData otherwise lets users create files there.)
+Filename: "{sys}\icacls.exe"; Parameters: """{#ConfigDir}"" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F /grant:r *S-1-5-32-544:(OI)(CI)F /grant:r *S-1-5-32-545:(OI)(CI)RX"; Flags: runhidden; StatusMsg: "Setting permissions..."
 ; One transfer pass every 30 minutes. The task runs `oeleo run` with the shared settings.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Create /F /TN ""{#TaskName}"" /SC MINUTE /MO 30 /RU SYSTEM /TR ""\""{app}\python\python.exe\"" -m oeleo.cli --config {#ConfigFile} run"""; Flags: runhidden; Tasks: scheduledtask; StatusMsg: "Creating scheduled task..."
 Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"""; WorkingDir: "{#ConfigDir}"; Description: "Open the oeleo status page to check the settings"; Flags: postinstall nowait skipifsilent unchecked

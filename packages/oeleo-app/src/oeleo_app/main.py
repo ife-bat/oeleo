@@ -1,13 +1,13 @@
 """Start the oeleo status and settings page.
 
 oeleo-app                    # opens http://127.0.0.1:8765 in the browser
-oeleo-app --native           # own window (needs oeleo-app[native])
 oeleo-app --config C:\\oeleo\\oeleo.toml
 oeleo-app --host 0.0.0.0     # reachable from other PCs: see the warning below
 """
 
 import argparse
 import os
+import secrets
 import sys
 from typing import List, Optional
 
@@ -31,7 +31,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Address to listen on (default: this PC only). The page has no login.",
     )
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
-    parser.add_argument("--native", action="store_true", help="Open in its own window.")
     parser.add_argument(
         "--no-browser", action="store_true", help="Do not open a browser."
     )
@@ -63,13 +62,18 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     from oeleo_app.ui import build_root
 
+    # A fresh secret per start: only the browser we open (or whoever sees this
+    # output) can use the page, not other users of the same PC.
+    token = secrets.token_urlsafe(16)
+    path = f"/?token={token}"
+    print(f"oeleo status page: http://{args.host}:{args.port}{path}", flush=True)
+
     ui.run(
-        build_root(cfg_path),
+        build_root(cfg_path, token=token),
         host=args.host,
         port=args.port,
         title="oeleo",
-        native=args.native,
-        show=not args.no_browser,
+        show=False if args.no_browser else path,
         reload=False,
         show_welcome_message=False,
     )

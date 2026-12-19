@@ -1,8 +1,9 @@
 """NiceGUI page: transfer status, settings, and a "Run now" button."""
 
+import hmac
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Optional
 
 from nicegui import run, ui
 
@@ -11,11 +12,24 @@ from oeleo_app import status
 REFRESH_SECONDS = 10
 
 
-def build_root(cfg_path: Path) -> Callable[[], None]:
-    """Return the root page function for ``ui.run`` (one call per browser tab)."""
+def build_root(cfg_path: Path, token: Optional[str] = None) -> Callable[[], None]:
+    """Return the root page function for ``ui.run`` (one call per browser tab).
+
+    With a ``token``, the page only opens for URLs that carry ``?token=<token>``.
+    The page has no login, and other users of the same PC can reach
+    127.0.0.1, so the token keeps them from changing settings or starting runs.
+    """
 
     def root() -> None:
         ui.page_title("oeleo")
+        if token is not None:
+            given = ui.context.client.request.query_params.get("token", "")
+            if not hmac.compare_digest(given, token):
+                ui.label(
+                    "Open the oeleo status page from the Start menu or with the "
+                    "oeleo-app command."
+                ).mark("token-required")
+                return
         with ui.header().classes("items-center"):
             ui.label("oeleo").classes("text-h6")
             ui.label(f"config: {cfg_path}").classes("text-caption")
@@ -176,7 +190,17 @@ def _settings_panel(cfg_path: Path) -> None:
             ):
                 value = int(value)
             values[field.env_name] = value
-        path = status.save_settings(cfg_path, values)
+        try:
+            path = status.save_settings(cfg_path, values)
+        except PermissionError:
+            ui.notify(
+                f"No permission to change {cfg_path}. Settings shared by all users "
+                "can only be changed by an administrator: start the status page "
+                "with 'Run as administrator'.",
+                type="negative",
+                multi_line=True,
+            )
+            return
         ui.notify(f"Saved to {path}", type="positive")
 
     ui.label(

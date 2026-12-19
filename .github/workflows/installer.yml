@@ -55,6 +55,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "imports failed" }
           schtasks /Query /TN "oeleo\Run"
           if ($LASTEXITCODE -ne 0) { throw "scheduled task missing" }
+          # Users must not be able to change settings used by the SYSTEM task.
+          $acl = icacls C:\ProgramData\oeleo | Out-String
+          Write-Output $acl
+          if ($acl -match 'Users:[^\r\n]*\((F|M|W)[,)]') { throw "Users can write the settings folder" }
+          if ($acl -notmatch 'Users:\(OI\)\(CI\)\(RX\)') { throw "Users cannot read the settings folder" }
 
       - name: Uninstall silently and check
         shell: pwsh

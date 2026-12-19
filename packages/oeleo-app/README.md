@@ -20,11 +20,13 @@ The page never runs transfers in its own process. Scheduled runs are done by
 ```bash
 pip install oeleo-app            # pulls in oeleo[ssh,sharepoint,rich,watch] and NiceGUI
 oeleo-app                        # opens http://127.0.0.1:8765
-oeleo-app --native               # own window; needs: pip install "oeleo-app[native]"
 oeleo-app --config C:\oeleo\oeleo.toml
 ```
 
-By default the page only listens on this PC. `--host 0.0.0.0` makes it reachable
+Each start creates a secret link (`http://127.0.0.1:8765/?token=...`), printed and
+opened in the browser. Without the token the page does not open, so other users
+of the same PC cannot change settings or start runs. By default the page only
+listens on this PC. `--host 0.0.0.0` makes it reachable
 from the network; the page has no login, so only do that on a trusted network.
 
 ## Development

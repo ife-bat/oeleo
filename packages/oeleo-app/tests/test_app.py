@@ -120,3 +120,37 @@ async def test_page_shows_status_and_saves_settings(setup, tmp_path):
         user.find(marker="save").click()
         await user.should_see("Saved to")
     assert oeleo_config.read_config(cfg)["oeleo"]["filter_extension"] == ".csv"
+
+
+async def test_page_needs_token_when_set(setup):
+    from nicegui.testing.user_simulation import user_simulation
+
+    from oeleo_app.ui import build_root
+
+    cfg, _, _ = setup
+    async with user_simulation(root=build_root(cfg, token="s3cret")) as user:
+        await user.open("/")
+        await user.should_see(marker="token-required")
+        await user.should_not_see(marker="run-now")
+        await user.open("/?token=wrong")
+        await user.should_see(marker="token-required")
+        await user.open("/?token=s3cret")
+        await user.should_see(marker="run-now")
+
+
+async def test_save_without_permission_explains_why(setup, monkeypatch):
+    from nicegui.testing.user_simulation import user_simulation
+
+    from oeleo_app.ui import build_root
+
+    cfg, _, _ = setup
+
+    def refuse(*args, **kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(status, "save_settings", refuse)
+    async with user_simulation(root=build_root(cfg)) as user:
+        await user.open("/")
+        user.find("Settings").click()
+        user.find(marker="save").click()
+        await user.should_see("administrator")
