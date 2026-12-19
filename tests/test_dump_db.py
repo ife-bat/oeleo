@@ -7,26 +7,26 @@ from pathlib import Path
 
 import pytest
 
-from oeleo.models import FileList, SimpleDbHandler
+from oeleo.models import SimpleDbHandler
 from oeleo.utils import dump_bookkeeper, dump_db
 
 
 def _seed_db(db_path: Path) -> SimpleDbHandler:
     bookkeeper = SimpleDbHandler(str(db_path))
     bookkeeper.initialize_db()
-    FileList.create(
+    bookkeeper.db_model.create(
         local_name="a.xyz",
         external_name="/to/a.xyz",
         checksum="aaa",
         code=0,
     )
-    FileList.create(
+    bookkeeper.db_model.create(
         local_name="b.xyz",
         external_name="/to/b.xyz",
         checksum="bbb",
         code=1,
     )
-    FileList.create(
+    bookkeeper.db_model.create(
         local_name="c.xyz",
         external_name="/to/c.xyz",
         checksum="ccc",

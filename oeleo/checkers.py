@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any, Dict
 
-from oeleo.utils import calculate_checksum
+from oeleo.utils import calculate_checksum, resolve_hash_algorithm
 
 
 class Checker:
@@ -13,12 +13,14 @@ class Checker:
 
 
 class ChecksumChecker(Checker):
-    @staticmethod
-    def check(f: Path, connector: Any = None, **kwargs) -> Dict[str, str]:
-        """Calculates checksum using method provided by the connector"""
-        if connector is not None:
-            connector_calculate_checksum = connector.calculate_checksum
-        else:
-            connector_calculate_checksum = calculate_checksum
+    """Checksum a file locally or through a connector (SHA-256 by default)."""
 
-        return {"checksum": connector_calculate_checksum(f)}
+    def __init__(self, algorithm: str = None):
+        self.algorithm = resolve_hash_algorithm(algorithm)
+
+    def check(self, f: Path, connector: Any = None, **kwargs) -> Dict[str, str]:
+        """Calculate the checksum with the connector's method (local if None)."""
+        algorithm = kwargs.get("algorithm") or self.algorithm
+        if connector is not None:
+            return {"checksum": connector.calculate_checksum(f, algorithm=algorithm)}
+        return {"checksum": calculate_checksum(f, algorithm)}

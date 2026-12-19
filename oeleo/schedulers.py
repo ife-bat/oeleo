@@ -9,7 +9,8 @@ from rich import print
 from rich.live import Live
 from rich.panel import Panel
 
-from oeleo.connectors import OeleoConnectionError, OeleoShutdown
+from oeleo.errors import OeleoConnectionError, OeleoShutdown
+from oeleo.watchers import make_watcher
 from oeleo.workers import WorkerBase
 
 log = logging.getLogger("oeleo")
@@ -46,8 +47,19 @@ class SimpleScheduler(SchedulerBase):
         force=False,
         add_check=False,
         additional_filters=None,
+        watch=False,
+        settle_time=10.0,
     ):
+        """Run the worker every ``run_interval_time`` seconds.
+
+        With ``watch=True`` (needs the optional ``watchdog`` package), a change
+        in the source folder starts the next run early, once the folder has
+        been quiet for ``settle_time`` seconds.
+        """
         self.worker = worker
+        self.watch = watch
+        self.settle_time = settle_time
+        self._watcher = None
         self.state = {"iterations": 0}
         # self.update_interval = 3_600  # not used
         self.run_interval_time = run_interval_time
@@ -71,9 +83,23 @@ class SimpleScheduler(SchedulerBase):
                 additional_filters=self.additional_filters,
             )
         # self._last_update = datetime.now()
+        if self.watch:
+            local = getattr(self.worker, "local_connector", None)
+            if local is not None:
+                self._watcher = make_watcher(
+                    local.directory,
+                    recursive=bool(getattr(self.worker, "subdirs", False)),
+                    extensions=getattr(self.worker, "extension", None),
+                )
         atexit.register(self._cleanup)
 
+    def _stop_watcher(self):
+        if self._watcher is not None:
+            self._watcher.stop()
+            self._watcher = None
+
     def _cleanup(self):
+        self._stop_watcher()
         self.worker.close()
 
     def start(self):
@@ -122,6 +148,10 @@ class SimpleScheduler(SchedulerBase):
                     log.info("Shutdown requested; stopping scheduler")
                     closed_by_shutdown = True
                     break
+                if self._watcher is not None and self._watcher.ready(self.settle_time):
+                    log.debug("Change detected in source folder; running early")
+                    self.worker.reporter.update_metadata(next_run_at=datetime.now())
+                    break
                 if self.worker.reporter.consume_force_run():
                     log.debug("Force run requested; breaking sleep early")
                     self.worker.reporter.update_metadata(
@@ -133,6 +163,7 @@ class SimpleScheduler(SchedulerBase):
             if closed_by_shutdown:
                 break
         atexit.unregister(self._cleanup)
+        self._stop_watcher()
         # die_if_necessary already closed the worker on tray quit.
         if not closed_by_shutdown:
             self.worker.close()

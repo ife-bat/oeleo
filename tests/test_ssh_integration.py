@@ -186,7 +186,7 @@ def test_ssh_connector_handles_spaces_in_remote_path(ssh_remote_dir, tmp_path):
         checksum = connector.calculate_checksum(
             PurePosixPath("dir with spaces") / "spaced name.txt"
         )
-        assert isinstance(checksum, str) and len(checksum) == 32
+        assert isinstance(checksum, str) and len(checksum) == 64  # sha256
 
         files = connector.base_filter_sub_method(".txt")
         assert any(f.name == "spaced name.txt" for f in files)
@@ -202,3 +202,78 @@ def test_ssh_connector_handles_spaces_in_remote_path(ssh_remote_dir, tmp_path):
         assert result.ok
     finally:
         connector.close()
+
+
+# --------------------------------------------------------------- v0.8
+# These need key-based login (OELEO_KEY_FILENAME) and rsync on both sides.
+
+
+@pytest.fixture
+def ssh_key_remote_dir(ssh_remote_dir):
+    if not os.getenv("OELEO_KEY_FILENAME"):
+        pytest.skip("Set OELEO_KEY_FILENAME for key-based SSH tests.")
+    return ssh_remote_dir
+
+
+@pytest.mark.ssh
+def test_ssh_rsync_copy_and_delta_update(ssh_key_remote_dir, tmp_path):
+    from oeleo import tools
+
+    if not tools.rsync_local_available():
+        pytest.skip("rsync/ssh not installed locally")
+    connector = SSHConnector(directory=ssh_key_remote_dir, copy_tool="rsync")
+    connector.connect()
+    try:
+        if connector.active_tool != "rsync":
+            pytest.skip("rsync not installed on the server")
+        local_file = tmp_path / "growing file.res"
+        local_file.write_bytes(b"0123456789" * 100_000)
+        remote_file = PurePosixPath(ssh_key_remote_dir) / "rs" / "growing file.res"
+
+        assert connector.move_func(local_file, remote_file)
+        with open(local_file, "ab") as f:
+            f.write(b"more data")
+        assert connector.move_func(local_file, remote_file)
+
+        from oeleo.utils import calculate_checksum
+
+        assert connector.calculate_checksum(remote_file) == calculate_checksum(local_file)
+        listing = connector._list_content("*", max_depth=None, hide=True)
+        assert not any(".oeleo" in line for line in listing)
+    finally:
+        connector.close()
+
+
+@pytest.mark.ssh
+def test_ssh_worker_end_to_end_with_subdirs_verify_and_log(ssh_key_remote_dir, tmp_path):
+    from oeleo.transferlog import verify_transfer_log
+    from oeleo.workers import ssh_worker
+
+    src = tmp_path / "from"
+    for sub in ("a", "b"):
+        (src / sub).mkdir(parents=True)
+        (src / sub / "data.res").write_text(f"cell {sub}")
+    log_path = tmp_path / "transfers.jsonl"
+    worker = ssh_worker(
+        db_name=str(tmp_path / "db.sqlite"),
+        base_directory_from=src,
+        base_directory_to=ssh_key_remote_dir,
+        extension=".res",
+        include_subdirs=True,
+        external_subdirs=True,
+        transfer_log=log_path,
+    )
+    worker.connect_to_db()
+    try:
+        worker.filter_local()
+        worker.run()
+        worker.filter_local()
+        worker.run()  # second run: nothing to copy
+    finally:
+        worker.close()
+
+    rows = {r.local_name: r for r in worker.bookkeeper.db_model.select()}
+    assert set(rows) == {"a/data.res", "b/data.res"}
+    assert all(r.code == 1 and r.hash_algorithm == "sha256" for r in rows.values())
+    assert len(log_path.read_text().splitlines()) == 2
+    assert verify_transfer_log(log_path)[0]

@@ -81,7 +81,7 @@ def test_calculate_checksum_quotes_remote_path(ssh_env):
 
     cmd = fake.run.call_args.args[0]
     expected_path = PurePosixPath("/data/my files") / "a b.txt"
-    assert cmd == f"md5sum {shlex.quote(str(expected_path))}"
+    assert cmd == f"sha256sum {shlex.quote(str(expected_path))}"
     assert checksum == "abc123"
 
 

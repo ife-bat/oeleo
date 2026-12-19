@@ -22,11 +22,21 @@ OELEO_LOG_DIR=C:\oeleo\logs
 # OELEO_PASSWORD=<ssh password>
 # OELEO_KEY_FILENAME=<ssh key-pair filename>
 
-## only needed for SharePointConnector:
-# OELEO_SHAREPOINT_USERNAME=<sharepoint username (fallbacks to ssh username if missing)>
-# OELEO_SHAREPOINT_URL=<url to sharepoint>
+## transfer behaviour (defaults shown):
+# OELEO_HASH_ALGORITHM=sha256
+# OELEO_VERIFY=true
+# OELEO_QUICK_CHECK=true
+# OELEO_MIN_FILE_AGE=0
+# OELEO_TRANSFER_LOG=C:\oeleo\logs\transfers.jsonl
+# OELEO_COPY_TOOL=auto
+
+## only needed for SharePointConnector (Microsoft Graph):
+# OELEO_SHAREPOINT_URL=https://yourtenant.sharepoint.com
 # OELEO_SHAREPOINT_SITENAME=<name of sharepoint site>
-# OELEO_SHAREPOINT_DOC_LIBRARY=<name of sharepoint library>
+# OELEO_SHAREPOINT_DOC_LIBRARY=<library, optionally with a folder, e.g. Documents/raw>
+# OELEO_SHAREPOINT_TENANT_ID=<tenant id>
+# OELEO_SHAREPOINT_CLIENT_ID=<app registration id>
+# OELEO_SHAREPOINT_CLIENT_SECRET=<secret; leave unset for device-code sign-in>
 ```
 
 Never commit a real `.env` file. See `.env_example` in the repository for a template.
@@ -43,6 +53,19 @@ Never commit a real `.env` file. See `.env_example` in the repository for a temp
 - `OELEO_RECONNECT`: when `true` / `1` / `yes`, reconnect the destination connector before each changed file (useful on flaky networks). Default is off so SSH runs keep one session across files. A failed copy still reconnects once and retries regardless of this setting. Factories also accept a `reconnect=` kwarg that overrides the env var.
 - **Destination connection checks:** before each `Worker.run` (and again after a copy fails even with reconnect-retry), oeleo probes the destination via `Connector.ensure_connection()`. If the target directory/host/SharePoint library is gone, the current run aborts with `OeleoConnectionError` instead of marking every remaining file as failed. `SimpleScheduler` catches that error, reports it, and waits for the next interval so a temporary VPN/mount outage does not kill the process.
 
+### Transfer behaviour
+
+Every factory (`simple_worker`, `ssh_worker`, `sharepoint_worker`) also accepts these as keyword arguments; a keyword wins over the environment. See [Transfers](transfers.md) for what each one does.
+
+- `OELEO_HASH_ALGORITHM`: `sha256` (default), `sha1`, `sha512` or `md5`.
+- `OELEO_VERIFY`: re-checksum each copy on the destination before recording it as done (default `true`).
+- `OELEO_QUICK_CHECK`: skip hashing files whose size and modification time are unchanged (default `true`).
+- `OELEO_MIN_FILE_AGE`: seconds a file must be left untouched before it is copied (default `0`, off).
+- `OELEO_TRANSFER_LOG`: path of an append-only, hash-chained JSON-lines log of completed copies (default off).
+- `OELEO_COPY_TOOL`: `auto` (default), `builtin`, `rsync` or `robocopy`.
+- `OELEO_RSYNC_ARGS`, `OELEO_SSH_ARGS`, `OELEO_ROBOCOPY_ARGS`: extra command-line arguments for those programs.
+- `OELEO_RSYNC_DRIVE_PREFIX`: Windows rsync builds only; `/cygdrive` (default, cwRsync/Cygwin) or `/` (MSYS2).
+
 ### SSH connector settings
 
 - `OELEO_EXTERNAL_HOST`: SSH host (optionally with port, e.g. `host:2222`).
@@ -52,10 +75,15 @@ Never commit a real `.env` file. See `.env_example` in the repository for a temp
 
 ### SharePoint connector settings
 
+oeleo talks to SharePoint through Microsoft Graph with MSAL (modern authentication). Password login through SharePlum was removed in v0.8.
+
 - `OELEO_SHAREPOINT_URL`: SharePoint base URL (e.g. `https://yourcompany.sharepoint.com`).
 - `OELEO_SHAREPOINT_SITENAME`: SharePoint site name.
-- `OELEO_SHAREPOINT_DOC_LIBRARY`: SharePoint document library name.
-- `OELEO_SHAREPOINT_USERNAME`: SharePoint username; falls back to `OELEO_USERNAME` if unset.
+- `OELEO_SHAREPOINT_DOC_LIBRARY`: document library, by display name (`Documents`) or URL name (`Shared Documents`), optionally followed by a folder (`Documents/raw/cycler-3`).
+- `OELEO_SHAREPOINT_TENANT_ID`: Entra ID tenant id.
+- `OELEO_SHAREPOINT_CLIENT_ID`: application (client) id of an app registration.
+- `OELEO_SHAREPOINT_CLIENT_SECRET`: set for unattended app-only access (application permission `Sites.Selected` granted on the site, or `Sites.ReadWrite.All`). Leave unset to sign in once with a device code, which works with MFA; the app then needs the delegated `Files.ReadWrite.All` and `Sites.ReadWrite.All` permissions and "Allow public client flows".
+- `OELEO_SHAREPOINT_TOKEN_CACHE`: where the device-code sign-in is remembered (default `~/.oeleo/msal_token_cache.json`). Protect this file like a password.
 
 ### App settings (`app/oa.pyw`)
 
@@ -69,3 +97,5 @@ Never commit a real `.env` file. See `.env_example` in the repository for a temp
 - `OA_STARTS_WITH`: only include files starting with any of these prefixes; delimit with `;`.
 - `OA_INCLUDE_SUBDIRS`: include subdirectories in local search when `true`.
 - `OA_EXTERNAL_SUBDIRS`: include subdirectories on the destination when `true`.
+- `OA_WATCH`: also start a run early when files change in the source folder (needs `pip install oeleo[watch]`).
+- `OA_WATCH_SETTLE_SECONDS`: how long the folder must be quiet before such an early run (default `10`).

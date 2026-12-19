@@ -9,9 +9,9 @@
 - **Language:** Python (`requires-python = ">=3.11,<3.13"` in `pyproject.toml`; develop with **3.11+**; CI uses **3.12**).
 - **Package manager:** **`uv`** (`uv.lock` present). Prefer `uv run` / `uv sync` — do **not** assume Poetry for day-to-day work (`noxfile.py` still mentions Poetry; treat that as legacy).
 - **Build backend:** hatchling.
-- **Core deps:** peewee, python-dotenv, rich, Fabric, SharePlum; optional `pystray` via `[project.optional-dependencies] all`.
+- **Core deps:** peewee, python-dotenv, rich, Fabric, msal, requests; optional `watchdog` (`[watch]`) and `pystray` + `watchdog` (`[all]`).
 - **App packaging:** PyInstaller (`oeleo_runner.spec`, `app/oa.pyw`), `auto-py-to-exe` as a dev helper.
-- **External services:** SSH servers (Fabric/paramiko); Microsoft SharePoint (SharePlum/Office365); local Docker OpenSSH for integration tests.
+- **External services:** SSH servers (Fabric/paramiko); Microsoft SharePoint (Microsoft Graph + MSAL, `oeleo/sharepoint.py`); optional local `rsync`/`robocopy` (`oeleo/tools.py`); local Docker OpenSSH for integration tests.
 - **Quality tools (dev):** pytest, black, isort, nox (legacy pack session). No mypy/ruff configured yet.
 
 ## How to run / test
@@ -46,7 +46,7 @@ Config is via **environment variables** / `.env` (see `.env_example` and README)
 
 ## Release & version bump
 
-- **Static version (uv):** `[project] version` lives in `pyproject.toml` (currently `0.7.0`).
+- **Static version (uv):** `[project] version` lives in `pyproject.toml` (currently `0.8.0`).
 - Bump with `uv version --bump <level>` before the release commit when closing a release-oriented issue.
 - Publish with `uv build` / `uv publish` (see README); keep PyPI tokens out of the repo.
 
@@ -56,7 +56,11 @@ Config is via **environment variables** / `.env` (see `.env_example` and README)
 |------|---------|
 | `oeleo/workers.py` | Factories + `Worker` orchestration |
 | `oeleo/connectors.py` | Local / SSH / SharePoint connectors |
-| `oeleo/models.py` | Peewee `FileList` + `SimpleDbHandler` |
+| `oeleo/models.py` | Peewee `FileList` + `SimpleDbHandler` (per-handler DB, auto-migration) |
+| `oeleo/tools.py` | rsync / robocopy detection and commands |
+| `oeleo/sharepoint.py` | Graph SharePoint connector |
+| `oeleo/transferlog.py` | Hash-chained transfer log |
+| `oeleo/watchers.py` | Optional watchdog trigger for the scheduler |
 | `oeleo/main.py` | Example / scratch runners (not the shipped app) |
 | `app/oa.pyw` | Windows scheduled / tray app |
 | `oeleo_runner.spec` | PyInstaller one-file windowed build |

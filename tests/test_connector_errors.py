@@ -4,7 +4,6 @@ from pathlib import Path, PurePosixPath
 from unittest.mock import MagicMock
 
 import pytest
-from shareplum.errors import ShareplumRequestError
 
 from oeleo.connectors import (
     OeleoConnectionError,
@@ -92,9 +91,9 @@ def test_calculate_checksum_raises_on_fabric_exception(ssh_env):
 
 def test_sharepoint_calculate_checksum_raises_instead_of_false():
     connector = SharePointConnector.__new__(SharePointConnector)
-    folder = MagicMock()
-    folder.get_file.side_effect = ShareplumRequestError("nope", "403")
-    connector.connection = MagicMock(folder=folder)
+    connector.drive_id = "drive"
+    response = MagicMock(status_code=403)
+    connector._request = MagicMock(return_value=response)
 
     with pytest.raises(OeleoTransferError, match="Failed to calculate checksum"):
         connector.calculate_checksum(Path("missing.txt"))

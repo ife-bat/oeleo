@@ -18,9 +18,11 @@ from oeleo.connectors import (
     SharePointConnector,
 )
 from oeleo.console import console
+from oeleo.filters import relative_posix
 from oeleo.models import DbHandler, MockDbHandler, SimpleDbHandler
 from oeleo.reporters import Reporter, ReporterBase
-from oeleo.utils import to_bool
+from oeleo.transferlog import TransferLog
+from oeleo.utils import calculate_checksum, resolve_setting, to_bool
 
 T = TypeVar("T")
 
@@ -141,6 +143,15 @@ class Worker(WorkerBase):
             changed file (opt-in for flaky networks). Default False. A failed move
             always reconnects once and retries regardless of this flag.
         external_name_generator: Callable that accepts the class instance and a string
+        verify: Bool — re-checksum the file on the destination after each copy and
+            only record it as done if it matches (default True).
+        quick_check: Bool — skip hashing a file whose size and modification time
+            are unchanged since it was last copied (default True).
+        min_file_age: seconds — leave files modified more recently than this for
+            the next run, so files that are still being written are not copied
+            half-way (default 0, off).
+        transfer_log: path or TransferLog — append a hash-chained JSON line for
+            every completed copy (default None, off).
     """
 
     checker: Any
@@ -155,6 +166,10 @@ class Worker(WorkerBase):
     file_names: Iterable[Path] = field(init=False, default_factory=list)
     subdirs: bool = False
     external_subdirs: bool = False
+    verify: bool = True
+    quick_check: bool = True
+    min_file_age: float = 0.0
+    transfer_log: Any = None
     _external_name: Union[Path, str] = field(init=False, default="")
     _status: dict = field(init=False, default_factory=dict)
 
@@ -162,6 +177,9 @@ class Worker(WorkerBase):
         if self.dry_run:
             log.debug("DRY RUN")
             self.bookkeeper = MockDbHandler()
+        if self.transfer_log is not None and not isinstance(self.transfer_log, TransferLog):
+            self.transfer_log = TransferLog(self.transfer_log)
+        self._claimed_external_names = {}
         self.external_connector.connect()
         self.reporter.notify("oeleo started", title="info")
         self.number_of_local_files = 0
@@ -320,12 +338,20 @@ class Worker(WorkerBase):
 
                 if update_db:
                     log.debug("updating db")
-                    self.bookkeeper.register(f)
+                    self.bookkeeper.register(
+                        f, key=self.db_key(f), external_name=str(self.external_name)
+                    )
                     if self.bookkeeper.code < 2:
                         if not force and not exists:
                             code = self.bookkeeper.code
+                        size, mtime = self._stat(f)
                         self.bookkeeper.update_record(
-                            self.external_name, code=code, **local_vals
+                            self.external_name,
+                            code=code,
+                            size=size,
+                            mtime=mtime,
+                            hash_algorithm=self.hash_algorithm,
+                            **local_vals,
                         )
             progress.remove_task(task)
 
@@ -369,6 +395,7 @@ class Worker(WorkerBase):
         self._ensure_external_connection()
         self.status = ("state", "run")
         self.status = ("local_exists", False)
+        self._claimed_external_names = {}
 
         failed_files = []
 
@@ -421,12 +448,142 @@ class Worker(WorkerBase):
                 failed_files.append(f)
         return failed_files
 
+    @property
+    def hash_algorithm(self) -> str:
+        return getattr(self.checker, "algorithm", None) or "md5"
+
+    def db_key(self, f) -> str:
+        """Database key: the path relative to the source folder, POSIX style (BUG-02)."""
+        base = getattr(self.local_connector, "directory", None)
+        return relative_posix(f, base)
+
+    @staticmethod
+    def _stat(f):
+        st = Path(f).stat()
+        return st.st_size, st.st_mtime
+
+    def _claim_external_name(self, key: str) -> bool:
+        """Refuse to let two source files overwrite the same destination file (L5)."""
+        name = str(self.external_name)
+        owner = self._claimed_external_names.setdefault(name, key)
+        if owner == key:
+            return True
+        msg = (
+            f"Skipping {key}: {owner} is copied to the same destination {name}. "
+            "Use include_subdirs with external_subdirs, or a name generator."
+        )
+        log.error(msg)
+        self.reporter.notify(msg, title="error")
+        return False
+
+    def _unchanged_by_stat(self, size, mtime) -> bool:
+        """True if the stored size/mtime match and the record is up to date.
+
+        Lets oeleo skip reading the whole file to hash it (L3).
+        """
+        record = getattr(self.bookkeeper, "record", None)
+        if not self.quick_check or record is None:
+            return False
+        return (
+            getattr(record, "code", None) == 1
+            and getattr(record, "checksum", None) is not None
+            and getattr(record, "hash_algorithm", None) == self.hash_algorithm
+            and getattr(record, "size", None) == size
+            and getattr(record, "mtime", None) == mtime
+        )
+
+    def _upgrade_legacy_checksum(self, f, checks, size, mtime) -> bool:
+        """Accept a record hashed with an older algorithm (e.g. MD5) if it still matches.
+
+        Returns True when the file is unchanged; the record is then rewritten
+        with the new algorithm, so switching to SHA-256 never re-copies data.
+        """
+        record = getattr(self.bookkeeper, "record", None)
+        old_checksum = getattr(record, "checksum", None)
+        old_algorithm = getattr(record, "hash_algorithm", None) or "md5"
+        if (
+            getattr(record, "code", None) != 1
+            or not isinstance(old_checksum, str)
+            or not isinstance(old_algorithm, str)
+            or old_algorithm == self.hash_algorithm
+        ):
+            return False
+        if calculate_checksum(f, old_algorithm) != old_checksum:
+            return False
+        log.debug(f"{f}: unchanged; upgrading checksum {old_algorithm} -> {self.hash_algorithm}")
+        self.bookkeeper.update_record(
+            record.external_name or self.external_name,
+            code=1,
+            size=size,
+            mtime=mtime,
+            hash_algorithm=self.hash_algorithm,
+            **checks,
+        )
+        return True
+
+    def _verify_destination(self, checks) -> bool:
+        """Checksum the copy on the destination and compare with the source (L7)."""
+        try:
+            remote = self.checker.check(
+                self.external_name, connector=self.external_connector
+            )
+        except Exception as e:
+            log.error(f"Could not verify {self.external_name}: {e}")
+            return False
+        same = all(remote.get(k) == v for k, v in checks.items())
+        if not same:
+            log.error(
+                f"Verification failed for {self.external_name}: "
+                f"source {checks} != destination {remote}"
+            )
+        return same
+
+    def _log_transfer(self, f, key, checks, size, verified):
+        if self.transfer_log is None:
+            return
+        try:
+            self.transfer_log.append(
+                source=str(f),
+                key=key,
+                destination=str(self.external_name),
+                algorithm=self.hash_algorithm,
+                checksum=checks.get("checksum"),
+                size=size,
+                verified=verified,
+                tool=getattr(self.external_connector, "active_tool", None),
+            )
+        except OSError as e:
+            msg = f"Could not write transfer log: {e}"
+            log.error(msg)
+            self.reporter.notify(msg, title="error")
+
     def _process_file(self, f):
         """Process a single file."""
         del self.status
         self.die_if_necessary()
         self.make_external_name(f)
-        self.bookkeeper.register(f)
+        key = self.db_key(f)
+        if not self._claim_external_name(key):
+            return f
+
+        try:
+            size, mtime = self._stat(f)
+        except OSError as e:
+            log.error(f"Cannot read {f}: {e}")
+            return f
+
+        if self.min_file_age and time.time() - mtime < self.min_file_age:
+            log.debug(f"{key} changed less than {self.min_file_age} s ago; next run")
+            self.reporter.report("~", same_line=True)
+            return
+
+        self.bookkeeper.register(f, key=key, external_name=str(self.external_name))
+
+        if self._unchanged_by_stat(size, mtime):
+            log.debug(f"{key}: size and mtime unchanged; not hashing")
+            self.reporter.report(".", same_line=True)
+            return
+
         try:
             checks = self.checker.check(f)
         except OeleoTransferError as e:
@@ -438,12 +595,17 @@ class Worker(WorkerBase):
             log.error(f"Error when checking {f}: {e}")
             return f
 
-        if not self.bookkeeper.is_changed(**checks):
-            log.debug(f"{f.name} == {self.external_name}")
+        if self._upgrade_legacy_checksum(f, checks, size, mtime):
             self.reporter.report(".", same_line=True)
             return
 
-        log.debug(f"{f.name} -> {self.external_name}")
+        if not self.bookkeeper.is_changed(**checks):
+            log.debug(f"{key} == {self.external_name}")
+            self.bookkeeper.update_stat(size, mtime)
+            self.reporter.report(".", same_line=True)
+            return
+
+        log.debug(f"{key} -> {self.external_name}")
 
         self.status = ("changed", True)
 
@@ -456,15 +618,30 @@ class Worker(WorkerBase):
             self.external_connector.reconnect()
             success = self.external_connector.move_func(f, self.external_name)
 
+        if success and self.verify:
+            success = self._verify_destination(checks)
+            if not success:
+                self.reporter.notify(
+                    f"Copy of {key} could not be verified; will retry next run",
+                    title="error",
+                )
+
         if success:
             self.status = ("moved", True)
-            self.bookkeeper.update_record(self.external_name, **checks)
+            self.bookkeeper.update_record(
+                self.external_name,
+                size=size,
+                mtime=mtime,
+                hash_algorithm=self.hash_algorithm,
+                **checks,
+            )
+            self._log_transfer(f, key, checks, size, verified=self.verify)
             self.reporter.report("o", same_line=True)
-            log.debug(f"{f.name} -> {self.external_name} copied")
+            log.debug(f"{key} -> {self.external_name} copied")
             return
 
         self.reporter.report("!", same_line=True)
-        log.debug(f"{f.name} -> {self.external_name} FAILED COPY!")
+        log.debug(f"{key} -> {self.external_name} FAILED COPY!")
         # File-level failure: abort the whole run only if the destination is gone.
         self._ensure_external_connection()
         return f
@@ -527,6 +704,36 @@ class Worker(WorkerBase):
             raise OeleoShutdown("Shutdown requested")
 
 
+COMMON_OPTIONS_DOC = """
+    Options shared by all factories (argument, else environment variable, else default):
+        hash_algorithm: 'sha256' (default), 'sha1', 'sha512' or 'md5'. OELEO_HASH_ALGORITHM.
+        verify: re-checksum each copy on the destination. OELEO_VERIFY (default true).
+        quick_check: skip hashing files with unchanged size and mtime. OELEO_QUICK_CHECK (default true).
+        min_file_age: seconds a file must be left untouched before it is copied.
+            OELEO_MIN_FILE_AGE (default 0).
+        transfer_log: path of an append-only, hash-chained JSON-lines log of copies.
+            OELEO_TRANSFER_LOG (default off).
+        copy_tool: 'auto', 'builtin', 'rsync' or 'robocopy'. OELEO_COPY_TOOL (default 'auto').
+"""
+
+
+def _common_options(
+    hash_algorithm=None,
+    verify=None,
+    quick_check=None,
+    min_file_age=None,
+    transfer_log=None,
+):
+    """Resolve the worker options shared by all factories."""
+    return dict(
+        checker=ChecksumChecker(hash_algorithm),
+        verify=resolve_setting(verify, "OELEO_VERIFY", True, to_bool),
+        quick_check=resolve_setting(quick_check, "OELEO_QUICK_CHECK", True, to_bool),
+        min_file_age=resolve_setting(min_file_age, "OELEO_MIN_FILE_AGE", 0.0, float),
+        transfer_log=resolve_setting(transfer_log, "OELEO_TRANSFER_LOG", None),
+    )
+
+
 def simple_worker(
     base_directory_from=None,
     base_directory_to=None,
@@ -537,6 +744,12 @@ def simple_worker(
     include_subdirs=False,
     external_subdirs=False,
     reconnect: Union[bool, None] = None,
+    hash_algorithm: str = None,
+    verify: Union[bool, None] = None,
+    quick_check: Union[bool, None] = None,
+    min_file_age: Union[float, None] = None,
+    transfer_log: Union[str, Path, None] = None,
+    copy_tool: Union[str, None] = None,
 ):
     """Create a Worker for copying files locally.
 
@@ -568,14 +781,15 @@ def simple_worker(
         extension = os.environ["OELEO_FILTER_EXTENSION"]
 
     bookkeeper = SimpleDbHandler(db_name)
-    checker = ChecksumChecker()
 
     # Consider performing the setting of _include_subdirs in the worker instead
     local_connector = LocalConnector(
         directory=base_directory_from, include_subdirs=include_subdirs
     )
     external_connector = LocalConnector(
-        directory=base_directory_to, include_subdirs=external_subdirs
+        directory=base_directory_to,
+        include_subdirs=external_subdirs,
+        copy_tool=copy_tool,
     )
     reporter = reporter or Reporter()
     log.debug("<Simple Worker created>")
@@ -583,7 +797,6 @@ def simple_worker(
     log.debug(f"to  :{base_directory_to}")
 
     worker = Worker(
-        checker=checker,
         local_connector=local_connector,
         external_connector=external_connector,
         bookkeeper=bookkeeper,
@@ -593,6 +806,7 @@ def simple_worker(
         reconnect=resolve_reconnect(reconnect),
         subdirs=include_subdirs,
         external_subdirs=external_subdirs,
+        **_common_options(hash_algorithm, verify, quick_check, min_file_age, transfer_log),
     )
     return worker
 
@@ -609,6 +823,12 @@ def ssh_worker(
     include_subdirs: bool = False,
     external_subdirs: bool = False,
     reconnect: Union[bool, None] = None,
+    hash_algorithm: str = None,
+    verify: Union[bool, None] = None,
+    quick_check: Union[bool, None] = None,
+    min_file_age: Union[float, None] = None,
+    transfer_log: Union[str, Path, None] = None,
+    copy_tool: Union[str, None] = None,
 ):
     """Create a Worker with SSHConnector.
 
@@ -644,10 +864,10 @@ def ssh_worker(
         use_password=use_password,
         is_posix=is_posix,
         include_subdirs=external_subdirs,
+        copy_tool=copy_tool,
     )
 
     bookkeeper = SimpleDbHandler(db_name)
-    checker = ChecksumChecker()
     reporter = reporter or Reporter()
 
     log.debug("<SSH Worker created>")
@@ -655,7 +875,6 @@ def ssh_worker(
     log.debug(f"to  :{external_connector.host}:{external_connector.directory}")
 
     worker = Worker(
-        checker=checker,
         local_connector=local_connector,
         external_connector=external_connector,
         bookkeeper=bookkeeper,
@@ -665,13 +884,14 @@ def ssh_worker(
         reconnect=resolve_reconnect(reconnect),
         subdirs=include_subdirs,
         external_subdirs=external_subdirs,
+        **_common_options(hash_algorithm, verify, quick_check, min_file_age, transfer_log),
     )
     return worker
 
 
 def sharepoint_worker(
     base_directory_from: Union[Path, None] = None,
-    url: Union[Path, None] = None,
+    url: Union[str, None] = None,
     sitename: Union[str, None] = None,
     doc_library_to: Union[str, None] = None,
     db_name: Union[str, None] = None,
@@ -679,64 +899,76 @@ def sharepoint_worker(
     reporter: ReporterBase = None,
     dry_run: bool = False,
     reconnect: Union[bool, None] = None,
+    include_subdirs: bool = False,
+    external_subdirs: bool = False,
+    hash_algorithm: str = None,
+    verify: Union[bool, None] = None,
+    quick_check: Union[bool, None] = None,
+    min_file_age: Union[float, None] = None,
+    transfer_log: Union[str, Path, None] = None,
+    copy_tool: Union[str, None] = None,  # accepted for symmetry; Graph uploads only
 ):
-    """Create a Worker with SharePointConnector.
+    """Create a Worker with SharePointConnector (Microsoft Graph, modern auth).
 
     Args:
         base_directory_from: directory to copy from.
         url: sharepoint url (e.g. https://yourcompany.sharepoint.com).
         sitename: name of the specific SharePoint site.
-        doc_library_to: folder within the SharePoint site to copy to.
+        doc_library_to: document library, optionally with a folder ("Documents/raw").
         db_name: name of the database.
         extension: file extension to filter on (for example '.csv').
         reporter: reporter to use. If None, a default reporter will be used.
         dry_run: set to True if you would like to run without updating or moving anything.
         reconnect: when True, reconnect before each changed file. When None (default),
             use OELEO_RECONNECT if set, otherwise False.
+        include_subdirs: include sub-folders of the source.
+        external_subdirs: keep the sub-folder structure in the library.
+
+    Authentication is configured with OELEO_SHAREPOINT_TENANT_ID,
+    OELEO_SHAREPOINT_CLIENT_ID and (for unattended app-only access)
+    OELEO_SHAREPOINT_CLIENT_SECRET; see oeleo.sharepoint.
 
     Returns:
         worker with SharePoint attached to it.
     """
-
-    def external_name_generator(con, name):
-        return Path(name.name)
-
     db_name = db_name or os.environ["OELEO_DB_NAME"]
 
     base_directory_from = base_directory_from or os.environ["OELEO_BASE_DIR_FROM"]
     doc_library_to = doc_library_to or os.environ["OELEO_SHAREPOINT_DOC_LIBRARY"]
     url = url or os.getenv("OELEO_SHAREPOINT_URL")
     sitename = sitename or os.getenv("OELEO_SHAREPOINT_SITENAME")
-
     extension = extension or os.environ["OELEO_FILTER_EXTENSION"]
-    username = os.getenv("OELEO_SHAREPOINT_USERNAME", None)
 
-    local_connector = LocalConnector(directory=base_directory_from)
-
+    local_connector = LocalConnector(
+        directory=base_directory_from, include_subdirs=include_subdirs
+    )
     external_connector = SharePointConnector(
-        username=username,
         host=sitename,
         url=url,
         directory=doc_library_to,
+        include_subdirs=external_subdirs,
     )
 
     bookkeeper = SimpleDbHandler(db_name)
-    checker = ChecksumChecker()
     reporter = reporter or Reporter()
-    log.debug("<SSH Worker created>")
-
+    log.debug("<SharePoint Worker created>")
     log.debug(f"from: {local_connector.directory}")
-    log.debug(f"to  :{external_connector.url}:{external_connector.directory}")
+    log.debug(f"to  : {external_connector.url} {external_connector.library}/{external_connector.directory}")
 
     worker = Worker(
-        checker=checker,
         local_connector=local_connector,
         external_connector=external_connector,
         bookkeeper=bookkeeper,
         extension=extension,
-        external_name_generator=external_name_generator,
         dry_run=dry_run,
         reporter=reporter,
         reconnect=resolve_reconnect(reconnect),
+        subdirs=include_subdirs,
+        external_subdirs=external_subdirs,
+        **_common_options(hash_algorithm, verify, quick_check, min_file_age, transfer_log),
     )
     return worker
+
+
+for _factory in (simple_worker, ssh_worker, sharepoint_worker):
+    _factory.__doc__ = (_factory.__doc__ or "") + COMMON_OPTIONS_DOC

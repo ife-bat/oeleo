@@ -29,6 +29,8 @@ So a locked file whose checksum changed (or was never stored) can still be trans
 
 ### BUG-02 — Bookkeeping uses basename only (subdir collisions)
 
+> **Status (v0.8.0): fixed.** Records are keyed by the POSIX path relative to the source folder; legacy basename rows are adopted when their `external_name` matches. See `transfer-pipeline-v0.8.md`.
+
 `SimpleDbHandler.register` does:
 
 ```python
