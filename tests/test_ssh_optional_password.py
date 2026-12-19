@@ -39,7 +39,7 @@ def test_key_auth_connect_uses_key_filename_only(key_ssh_env):
         is_posix=True,
     )
     fake_connection = MagicMock()
-    with patch("oeleo.connectors.Connection", return_value=fake_connection) as mock_conn:
+    with patch("fabric.Connection", return_value=fake_connection) as mock_conn:
         connector.connect()
 
     mock_conn.assert_called_once_with(
@@ -71,7 +71,7 @@ def test_password_auth_connect_uses_session_password(monkeypatch):
         is_posix=True,
     )
     fake_connection = MagicMock()
-    with patch("oeleo.connectors.Connection", return_value=fake_connection) as mock_conn:
+    with patch("fabric.Connection", return_value=fake_connection) as mock_conn:
         connector.connect()
 
     mock_conn.assert_called_once_with(

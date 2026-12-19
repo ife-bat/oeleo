@@ -8,6 +8,13 @@ import dotenv
 dotenv.load_dotenv()
 
 
+@nox.session(venv_backend="uv")
+def core(session):
+    """Check that oeleo without extras stays lightweight."""
+    session.install(".")
+    session.run("python", "tests/lightweight_check.py")
+
+
 @nox.session
 def pack(session):
     # TODO: put all deps inside one folder ("dependencies")

@@ -7,8 +7,6 @@ import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Protocol, Iterator, List, Union
 
-from fabric import Connection
-
 from oeleo import tools
 from oeleo.errors import OeleoConnectionError, OeleoShutdown, OeleoTransferError
 from oeleo.filters import base_filter, additional_filtering
@@ -22,6 +20,17 @@ log = logging.getLogger("oeleo")
 
 FabricRunResult = Any
 Hash = str
+
+
+def _fabric_connection_class():
+    """Import Fabric only when an SSH connection is made (optional dependency)."""
+    try:
+        from fabric import Connection
+    except ImportError as e:
+        raise ImportError(
+            "SSH support needs the 'ssh' extra: pip install oeleo[ssh]"
+        ) from e
+    return Connection
 
 
 def register_password(pwd: str = None) -> None:
@@ -185,6 +194,8 @@ class SSHConnector(Connector):
         include_subdirs=False,
         copy_tool=None,
     ):
+        # Fail early with a clear message when the 'ssh' extra is missing.
+        _fabric_connection_class()
         self.use_password = use_password
         if self.use_password:
             try:
@@ -265,7 +276,8 @@ class SSHConnector(Connector):
             connect_kwargs = {
                 "key_filename": [os.environ["OELEO_KEY_FILENAME"]],
             }
-        self.c = Connection(
+        connection_class = _fabric_connection_class()
+        self.c = connection_class(
             host=self.host, user=self.username, connect_kwargs=connect_kwargs
         )
 

@@ -5,10 +5,6 @@ from datetime import datetime, timedelta
 from typing import Protocol, Union, Any
 import warnings
 
-from rich import print
-from rich.live import Live
-from rich.panel import Panel
-
 from oeleo.errors import OeleoConnectionError, OeleoShutdown
 from oeleo.watchers import make_watcher
 from oeleo.workers import WorkerBase

@@ -11,8 +11,11 @@ Python package / app for transferring files from an instrument PC to a data serv
 From PyPI (end users):
 
 ```bash
-pip install oeleo
+pip install oeleo            # lightweight core: local / network-drive copies
+pip install "oeleo[ssh]"     # add SSH, or [sharepoint], [rich], [watch], [tray], [all]
 ```
+
+See [docs/install.md](docs/install.md) for the extras and the `oeleo` command.
 
 From a clone (development), use **uv** — see [docs/development.md](docs/development.md).
 
