@@ -675,21 +675,34 @@ wheels = [
 
 [[package]]
 name = "oeleo"
-version = "0.8.0"
+version = "0.9.0"
 source = { editable = "." }
 dependencies = [
-    { name = "fabric" },
-    { name = "msal" },
     { name = "peewee" },
     { name = "python-dotenv" },
-    { name = "requests" },
-    { name = "rich" },
 ]
 
 [package.optional-dependencies]
 all = [
+    { name = "fabric" },
+    { name = "msal" },
     { name = "pystray" },
+    { name = "requests" },
+    { name = "rich" },
     { name = "watchdog" },
+]
+rich = [
+    { name = "rich" },
+]
+sharepoint = [
+    { name = "msal" },
+    { name = "requests" },
+]
+ssh = [
+    { name = "fabric" },
+]
+tray = [
+    { name = "pystray" },
 ]
 watch = [
     { name = "watchdog" },
@@ -710,17 +723,17 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fabric" },
-    { name = "msal", specifier = ">=1.40.0" },
+    { name = "fabric", marker = "extra == 'ssh'" },
+    { name = "msal", marker = "extra == 'sharepoint'", specifier = ">=1.40.0" },
+    { name = "oeleo", extras = ["ssh", "sharepoint", "rich", "watch", "tray"], marker = "extra == 'all'" },
     { name = "peewee" },
-    { name = "pystray", marker = "extra == 'all'", specifier = ">=0.19.5,<0.20.0" },
+    { name = "pystray", marker = "extra == 'tray'", specifier = ">=0.19.5,<0.20.0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
-    { name = "requests", specifier = ">=2.34.2" },
-    { name = "rich" },
-    { name = "watchdog", marker = "extra == 'all'", specifier = ">=7.1.1" },
+    { name = "requests", marker = "extra == 'sharepoint'", specifier = ">=2.34.2" },
+    { name = "rich", marker = "extra == 'rich'" },
     { name = "watchdog", marker = "extra == 'watch'", specifier = ">=7.1.1" },
 ]
-provides-extras = ["all", "watch"]
+provides-extras = ["ssh", "sharepoint", "rich", "watch", "tray", "all"]
 
 [package.metadata.requires-dev]
 dev = [

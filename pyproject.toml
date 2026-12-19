@@ -1,6 +1,6 @@
 [project]
 name = "oeleo"
-version = "0.8.0"
+version = "0.9.0"
 description = "A one-eyed tool to copy files with."
 authors = [{ name = "jepegit", email = "jepe@ife.no" }]
 license = { text = "MIT" }
@@ -18,26 +18,39 @@ classifiers = [
     "Topic :: System :: Networking",
     "Topic :: Utilities",
 ]
+# The core stays small so oeleo can be used as a lightweight package in
+# scripts. Everything else is opt-in through extras, e.g. `pip install oeleo[ssh]`.
 dependencies = [
     "peewee",
     "python-dotenv>=1.2.2",
-    "rich",
-    "Fabric",
-    "msal>=1.40.0",
-    "requests>=2.34.2",
 ]
 
 [project.urls]
 Homepage = "https://github.com/ife-bat/oeleo"
 Repository = "https://github.com/ife-bat/oeleo"
 
+[project.scripts]
+oeleo = "oeleo.cli:main"
+
 [project.optional-dependencies]
-all = [
-    "pystray>=0.19.5,<0.20.0",
-    "watchdog>=7.1.1",
+ssh = [
+    "Fabric",
+]
+sharepoint = [
+    "msal>=1.40.0",
+    "requests>=2.34.2",
+]
+rich = [
+    "rich",
 ]
 watch = [
     "watchdog>=7.1.1",
+]
+tray = [
+    "pystray>=0.19.5,<0.20.0",
+]
+all = [
+    "oeleo[ssh,sharepoint,rich,watch,tray]",
 ]
 
 [build-system]

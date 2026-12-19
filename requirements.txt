@@ -1,6 +1,4 @@
-fabric
+# Core dependencies only. Optional features: see [project.optional-dependencies]
+# in pyproject.toml (ssh, sharepoint, rich, watch, tray, all).
 peewee
 python-dotenv
-rich
-msal
-requests

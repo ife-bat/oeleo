@@ -9,7 +9,6 @@ import os
 
 import dotenv
 import peewee
-from rich.logging import RichHandler
 
 from oeleo.models import SimpleDbHandler
 
@@ -87,6 +86,15 @@ def get_log_path(logdir=None) -> Path:
     return logdir / "oeleo.log"
 
 
+def _make_screen_handler() -> logging.Handler:
+    """Use rich's log handler when rich is installed, else a plain stream handler."""
+    try:
+        from rich.logging import RichHandler
+    except ImportError:  # rich is optional
+        return logging.StreamHandler()
+    return RichHandler()
+
+
 def start_logger(logdir=None, only_oeleo=False, screen_level=logging.CRITICAL):
     """Start logging to file for the oeleo package"""
 
@@ -94,7 +102,7 @@ def start_logger(logdir=None, only_oeleo=False, screen_level=logging.CRITICAL):
     log.setLevel(logging.DEBUG)
 
     # create screen logger:
-    screen_handler = RichHandler()
+    screen_handler = _make_screen_handler()
     screen_handler.setLevel(screen_level)
     screen_handler.setFormatter(logging.Formatter(STDOUT_LOG_MESSAGE_FORMAT))
     log.addHandler(screen_handler)

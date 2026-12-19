@@ -3,9 +3,9 @@
 Day-to-day toolchain is **uv** (`uv.lock` is committed). Requires Python `>=3.11,<3.13` (see `pyproject.toml`); develop on **3.11+** (CI uses 3.12).
 
 ```bash
-# Sync the project environment (add --all-extras when you need pystray)
-uv sync
-uv sync --all-extras
+# Sync the project environment with the extras the tests need
+# (--all-extras also adds pystray, which needs a display on Linux)
+uv sync --extra ssh --extra sharepoint --extra rich --extra watch
 
 # Unit tests (default / CI path)
 uv run pytest -m "not ssh"

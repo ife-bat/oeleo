@@ -1,0 +1,29 @@
+# Lightweight core, GUI and installer (decision, Dec 2026)
+
+## Context
+oeleo is used both from scripts and as an app on instrument PCs. A GUI and an
+installer are planned; script users must not pay for them.
+
+## Decision (accepted by Jan Petter, 2026-12-19)
+- `pip install oeleo` = core only (peewee, python-dotenv). Fabric, msal/requests,
+  rich, watchdog, pystray are extras: `ssh`, `sharepoint`, `rich`, `watch`, `tray`, `all`.
+- Optional libraries are imported only where used; a missing extra raises an
+  ImportError naming the extra. `tests/lightweight_check.py` (CI job `core-only`,
+  `nox -s core`) guards this.
+- Stdlib `argparse` CLI (`oeleo run`, `oeleo dump-db`, `oeleo version`).
+- GUI: NiceGUI status/settings page in a separate `oeleo-app` package (uv workspace
+  member). The worker runs headless as a scheduled task; the GUI edits config and
+  reads the bookkeeping DB / transfer log, it never runs transfers itself.
+- Installer: one offline Inno Setup installer (Python + all wheels bundled) for all
+  PCs, since some instrument PCs have no internet. PyApp / `uv tool install` are
+  extra routes for online PCs and developers.
+
+## Order of work
+1. Lean core + CLI (v0.9.0).
+2. TOML config file shared by GUI and scripts (`tomllib`, env vars override).
+3. `oeleo-app` NiceGUI prototype.
+4. Inno Setup installer + Windows build job in CI.
+
+## Alternatives considered
+Tray + Tkinter + PyInstaller (fallback), Flet, PySide6 + Briefcase MSI, CLI + Textual.
+Full comparison: https://claude.ai/artifact/VfE8dnbg5ci96HQwGL7FXs

@@ -21,10 +21,33 @@ jobs:
         uses: astral-sh/setup-uv@v7
 
       - name: Install dependencies
-        run: uv sync --extra watch
+        run: uv sync --extra ssh --extra sharepoint --extra rich --extra watch
 
       - name: Run unit tests (exclude ssh)
         run: uv run pytest -m "not ssh"
+
+  core-only:
+    # A bare `pip install oeleo` must stay lightweight (no extras pulled in).
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install oeleo without extras
+        run: |
+          uv venv .venv-core
+          uv pip install --python .venv-core .
+
+      - name: Check lightweight core
+        run: .venv-core/bin/python tests/lightweight_check.py
 
   ssh:
     runs-on: ubuntu-latest
@@ -53,7 +76,7 @@ jobs:
         uses: astral-sh/setup-uv@v7
 
       - name: Install dependencies
-        run: uv sync --extra watch
+        run: uv sync --extra ssh --extra sharepoint --extra rich --extra watch
 
       - name: Wait for SSH service
         run: |
