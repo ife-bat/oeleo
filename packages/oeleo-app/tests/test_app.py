@@ -154,3 +154,11 @@ async def test_save_without_permission_explains_why(setup, monkeypatch):
         user.find("Settings").click()
         user.find(marker="save").click()
         await user.should_see("administrator")
+
+
+def test_refuses_to_run_elevated(monkeypatch, capsys):
+    from oeleo_app import main as app_main
+
+    monkeypatch.setattr(status, "is_elevated", lambda: True)
+    assert app_main.main(["--no-browser"]) == 1
+    assert "without 'Run as administrator'" in capsys.readouterr().err

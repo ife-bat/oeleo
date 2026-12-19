@@ -6,42 +6,43 @@ is downloaded during installation.
 
 ## What it installs
 
+Everything goes into `C:\Program Files\oeleo` (the folder cannot be changed):
+
 | What | Where |
 | --- | --- |
-| Python + oeleo + oeleo-app | `C:\Program Files\oeleo\python` |
-| `oeleo.cmd` (command line) | `C:\Program Files\oeleo` |
-| Settings (kept on upgrade and uninstall; admins write, users read) | `C:\ProgramData\oeleo\oeleo.toml` |
-| Database and logs (defaults in the template) | `C:\ProgramData\oeleo` |
+| Python + oeleo + oeleo-app | `python\` |
+| `oeleo.cmd` (command line) | `oeleo.cmd` |
+| Settings (kept on upgrade and uninstall) | `config\oeleo.toml` |
+| Database and logs (defaults in the settings) | `data\` |
 | `OELEO_CONFIG` machine variable | points at the settings file |
 | Start menu: "oeleo status page" | opens the NiceGUI page |
 | Scheduled task `oeleo\Run` (optional, on by default) | `oeleo run` every 30 minutes as SYSTEM |
 
-After installing, right-click **oeleo status page** in the Start menu, choose
-**Run as administrator**, fill in the Settings tab and press Save. The next
-scheduled run picks the settings up. Started normally, the page shows status
-and settings but cannot save them.
+After installing, open **oeleo status page** from the Start menu. Press
+**Edit as administrator** on the Settings tab: after a Windows (UAC) prompt the
+settings open in Notepad. Save, and the next scheduled run uses them.
 
-Why administrator: the scheduled task runs as SYSTEM with these settings, so a
-user who could change them could make SYSTEM copy any file anywhere. The
-installer therefore lets only SYSTEM and administrators write
-`C:\ProgramData\oeleo`; users can read it.
+## Why it is set up this way
 
-On the first install, a settings file that is already in `C:\ProgramData\oeleo`
-(left by an earlier install or created by someone else) is renamed to
-`oeleo.toml.untrusted-<date>` and the template is used instead. Copy settings
-back from it after checking them. Upgrades keep the settings file.
+The scheduled task runs as SYSTEM with these settings. Anyone who could change
+them could make SYSTEM copy any file anywhere, so:
 
-`oeleo` and the status page never search parent folders for a `.env` file, and
-load none when started with `--config` (as the scheduled task and the Start menu
-shortcut are), so a stray `.env` cannot override the protected settings.
-
-The page also has no login. Each start makes a secret link
-(`http://127.0.0.1:8765/?token=...`) and opens it in the browser; other users
-of the same PC cannot use the page without that link.
+- Settings, database and logs live in Program Files, which only administrators
+  can change and where users cannot create or redirect folders in advance.
+  The install folder is fixed for the same reason.
+- The status page runs with the user's own rights and refuses to start with
+  "Run as administrator". A web page served by an elevated process could be
+  used by any program the user runs. Settings are changed in an elevated
+  Notepad instead, behind a UAC prompt.
+- The page has no login. Each start makes a secret link
+  (`http://127.0.0.1:8765/?token=...`) and opens it in the browser, so other
+  users of the same PC cannot use it.
+- `oeleo` and the status page never search parent folders for a `.env` file,
+  and load none when started with `--config` (as the task and the shortcut are).
 
 Notes:
 
-- The task runs as SYSTEM, which cannot see mapped drive letters. Use UNC paths
+- SYSTEM cannot see mapped drive letters. Use UNC paths
   (`\\server\share\folder`) for network folders, and an SSH key file SYSTEM can read.
 - Change the interval in Task Scheduler (task `oeleo\Run`).
 - Silent install for IT deployment: `oeleo-setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES`

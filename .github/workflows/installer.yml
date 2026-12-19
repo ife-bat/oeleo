@@ -42,34 +42,30 @@ jobs:
       - name: Install silently and check
         shell: pwsh
         run: |
-          # A settings file planted before the first install must not be trusted.
-          New-Item -ItemType Directory -Force C:\ProgramData\oeleo | Out-Null
-          Set-Content C:\ProgramData\oeleo\oeleo.toml '[oeleo]`nbase_dir_from = "C:/planted"'
           $setup = Get-ChildItem installer\build\oeleo-setup-*.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/TASKS=scheduledtask", "/LOG=install.log" -Wait
-          $cmd = "C:\Program Files\oeleo\oeleo.cmd"
-          if (-not (Test-Path $cmd)) { Get-Content install.log; throw "oeleo.cmd not installed" }
-          & $cmd version
+          $app = "C:\Program Files\oeleo"
+          $cfg = "$app\config\oeleo.toml"
+          if (-not (Test-Path "$app\oeleo.cmd")) { Get-Content install.log; throw "oeleo.cmd not installed" }
+          & "$app\oeleo.cmd" version
           if ($LASTEXITCODE -ne 0) { throw "oeleo version failed" }
-          if (-not (Test-Path "C:\ProgramData\oeleo\oeleo.toml")) { throw "config not installed" }
-          & $cmd --config C:\ProgramData\oeleo\oeleo.toml config show
+          if (-not (Test-Path $cfg)) { Get-Content install.log; throw "config not written" }
+          Get-Content $cfg
+          if (-not (Select-String -Quiet -SimpleMatch -Path $cfg -Pattern "$app\data\oeleo.db")) { throw "data folder not filled in" }
+          & "$app\oeleo.cmd" --config $cfg config show
           if ($LASTEXITCODE -ne 0) { throw "oeleo config show failed" }
-          & "C:\Program Files\oeleo\python\python.exe" -c "import oeleo_app.ui, fabric, msal, pystray; print('imports ok')"
+          & "$app\python\python.exe" -c "import oeleo_app.ui, fabric, msal, pystray; print('imports ok')"
           if ($LASTEXITCODE -ne 0) { throw "imports failed" }
-          schtasks /Query /TN "oeleo\Run"
+          schtasks /Query /TN "oeleo\Run" /V /FO LIST
           if ($LASTEXITCODE -ne 0) { throw "scheduled task missing" }
-          # Users must not be able to change settings used by the SYSTEM task.
-          $acl = icacls C:\ProgramData\oeleo | Out-String
-          Write-Output $acl
-          if ($acl -match 'Users:[^\r\n]*\((F|M|W)[,)]') { throw "Users can write the settings folder" }
-          if ($acl -notmatch 'Users:\(OI\)\(CI\)\(RX\)') { throw "Users cannot read the settings folder" }
-          $fileAcl = icacls C:\ProgramData\oeleo\oeleo.toml | Out-String
-          Write-Output $fileAcl
-          if ($fileAcl -match 'Users:[^\r\n]*\((F|M|W)[,)]') { throw "Users can write oeleo.toml" }
-          $owner = (Get-Acl C:\ProgramData\oeleo\oeleo.toml).Owner
-          if ($owner -notmatch 'Administrators') { throw "oeleo.toml owner is $owner" }
-          if (-not (Get-ChildItem C:\ProgramData\oeleo\oeleo.toml.untrusted-*)) { throw "planted settings were not moved aside" }
-          if (Select-String -Quiet -Path C:\ProgramData\oeleo\oeleo.toml -Pattern planted) { throw "planted settings still in use" }
+          # Users must not be able to change what the SYSTEM task reads.
+          foreach ($path in "$app\config", $cfg) {
+            $acl = icacls $path | Out-String
+            Write-Output $acl
+            if ($acl -match 'Users:[^\r\n]*\((F|M|W)[,)]') { throw "Users can write $path" }
+          }
+          & "$app\python\python.exe" -m oeleo.cli --config $cfg config path
+          if ($LASTEXITCODE -ne 0) { throw "oeleo config path failed" }
 
       - name: Uninstall silently and check
         shell: pwsh
@@ -78,7 +74,7 @@ jobs:
           Start-Sleep -Seconds 5
           schtasks /Query /TN "oeleo\Run" 2>$null
           if ($LASTEXITCODE -eq 0) { throw "scheduled task still there after uninstall" }
-          if (-not (Test-Path "C:\ProgramData\oeleo\oeleo.toml")) { throw "settings should be kept on uninstall" }
+          if (-not (Test-Path "C:\Program Files\oeleo\config\oeleo.toml")) { throw "settings should be kept on uninstall" }
           $global:LASTEXITCODE = 0
 
       - name: Upload installer

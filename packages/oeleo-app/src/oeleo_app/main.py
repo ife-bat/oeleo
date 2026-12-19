@@ -45,9 +45,34 @@ def _ensure_streams() -> None:
         sys.stderr = sys.stderr or devnull
 
 
+ELEVATED_MESSAGE = (
+    "Please start the oeleo status page without 'Run as administrator'.\n\n"
+    "A web page served with administrator rights could be used by other "
+    "programs on this PC. To change settings shared by all users, use the "
+    "'Edit as administrator' button on the Settings tab."
+)
+
+
+def _refuse_if_elevated() -> bool:
+    from oeleo_app.status import is_elevated
+
+    if not is_elevated():
+        return False
+    print(ELEVATED_MESSAGE, file=sys.stderr)
+    try:  # pythonw.exe has no console, so also show a message box
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, ELEVATED_MESSAGE, "oeleo", 0x30)
+    except (AttributeError, OSError):
+        pass
+    return True
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     _ensure_streams()
     args = build_parser().parse_args(argv)
+    if _refuse_if_elevated():
+        return 1
     # Never search parent folders for .env, and load none with an explicit
     # --config (the installed shortcut), so the protected config file wins.
     load_env_file(config=args.config)
@@ -65,7 +90,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     from oeleo_app.ui import build_root
 
     # A fresh secret per start: only the browser we open (or whoever sees this
-    # output) can use the page, not other users of the same PC.
+    # output) can use the page, not other users of the same PC. The page runs
+    # with the user's own rights (never elevated, see above).
     token = secrets.token_urlsafe(16)
     path = f"/?token={token}"
     print(f"oeleo status page: http://{args.host}:{args.port}{path}", flush=True)

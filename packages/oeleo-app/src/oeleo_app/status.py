@@ -176,3 +176,35 @@ def run_once(cfg_path: Path, timeout: float = 3600) -> Tuple[int, str]:
         cmd, capture_output=True, text=True, timeout=timeout, check=False
     )
     return result.returncode, (result.stdout + result.stderr).strip()
+
+
+# --- Windows elevation ------------------------------------------------------
+
+
+def is_elevated() -> bool:
+    """True when running with administrator rights on Windows."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except OSError:
+        return False
+
+
+def can_edit_as_admin() -> bool:
+    return sys.platform == "win32"
+
+
+def edit_as_admin(path: Path) -> None:
+    """Open the settings file in Notepad with a UAC prompt (Windows only).
+
+    The elevated Notepad cannot be driven by other programs of the same user,
+    unlike a web page served by an elevated process.
+    """
+    import ctypes
+
+    ctypes.windll.shell32.ShellExecuteW(
+        None, "runas", "notepad.exe", str(path), None, 1
+    )

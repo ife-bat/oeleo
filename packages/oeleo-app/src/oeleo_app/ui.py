@@ -193,10 +193,14 @@ def _settings_panel(cfg_path: Path) -> None:
         try:
             path = status.save_settings(cfg_path, values)
         except PermissionError:
+            hint = (
+                " Use 'Edit as administrator'."
+                if status.can_edit_as_admin()
+                else " Ask an administrator to edit it."
+            )
             ui.notify(
-                f"No permission to change {cfg_path}. Settings shared by all users "
-                "can only be changed by an administrator: start the status page "
-                "with 'Run as administrator'.",
+                f"No permission to change {cfg_path}: these settings are used by "
+                "the scheduled task and only administrators may change them." + hint,
                 type="negative",
                 multi_line=True,
             )
@@ -207,4 +211,10 @@ def _settings_panel(cfg_path: Path) -> None:
         "Passwords and client secrets are not edited here: keep them in the "
         "environment or a protected .env file."
     ).classes("text-caption")
-    ui.button("Save", on_click=save).mark("save")
+    with ui.row():
+        ui.button("Save", on_click=save).mark("save")
+        if status.can_edit_as_admin():
+            ui.button(
+                "Edit as administrator",
+                on_click=lambda: status.edit_as_admin(cfg_path),
+            ).props("outline").mark("edit-as-admin")

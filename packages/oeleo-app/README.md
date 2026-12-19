@@ -11,6 +11,9 @@ It lives in its own package so that `pip install oeleo` stays lightweight for sc
   Fields follow the chosen destination type (local, SSH, SharePoint). Passwords and
   client secrets are not edited here; keep them in the environment or a `.env` file.
 - **Run now:** starts one `oeleo run` as a separate process.
+- **Edit as administrator** (Windows): opens a settings file that only
+  administrators may change (as set up by the installer) in Notepad after a UAC
+  prompt. The page itself refuses to run elevated.
 
 The page never runs transfers in its own process. Scheduled runs are done by
 `oeleo run` (or the tray app) started by Windows Task Scheduler.
