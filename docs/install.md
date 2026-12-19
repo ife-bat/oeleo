@@ -39,6 +39,17 @@ oeleo run --dry-run --env-file my.env
 oeleo dump-db --format csv --output filelist.csv
 ```
 
+## Status and settings page (GUI)
+
+The GUI is a separate package, so it never weighs down a plain `oeleo` install:
+
+```bash
+pip install oeleo-app
+oeleo-app        # opens http://127.0.0.1:8765
+```
+
+See [packages/oeleo-app/README.md](https://github.com/ife-bat/oeleo/blob/main/packages/oeleo-app/README.md).
+
 ## Development (clone)
 
 Day-to-day toolchain is **uv** (`uv.lock` is committed). Requires Python `>=3.11,<3.13` (see `pyproject.toml`); develop on **3.11+** (CI uses 3.12).

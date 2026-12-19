@@ -49,6 +49,27 @@ jobs:
       - name: Check lightweight core
         run: .venv-core/bin/python tests/lightweight_check.py
 
+  app:
+    # The NiceGUI status/settings page (separate oeleo-app package).
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install dependencies
+        run: uv sync --all-packages --extra ssh --extra sharepoint --extra rich --extra watch
+
+      - name: Run app tests
+        run: uv run pytest packages/oeleo-app/tests
+
   ssh:
     runs-on: ubuntu-latest
     services:

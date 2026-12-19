@@ -63,6 +63,9 @@ addopts = "-rA"
 log_cli = true
 log_cli_level = "DEBUG"
 markers = ["slow", "ssh"]
+# The GUI package has its own tests: uv run pytest packages/oeleo-app/tests
+testpaths = ["tests"]
+asyncio_mode = "auto"
 
 [dependency-groups]
 dev = [
@@ -72,7 +75,13 @@ dev = [
     "pytest>=9.0.3",
     "nox>=2023.4.22,<2027.0.0",
     "issue-flow>=0.4.9.post1",
+    "pytest-asyncio>=1.5.0",
 ]
 docs = [
     "zensical>=0.0.51",
 ]
+
+# The GUI is a separate package in this repo so `oeleo` itself stays light.
+# Install it for development with: uv sync --all-packages
+[tool.uv.workspace]
+members = ["packages/oeleo-app"]

@@ -1,0 +1,70 @@
+"""Start the oeleo status and settings page.
+
+oeleo-app                    # opens http://127.0.0.1:8765 in the browser
+oeleo-app --native           # own window (needs oeleo-app[native])
+oeleo-app --config C:\\oeleo\\oeleo.toml
+oeleo-app --host 0.0.0.0     # reachable from other PCs: see the warning below
+"""
+
+import argparse
+import sys
+from typing import List, Optional
+
+import dotenv
+
+from oeleo_app import status
+
+DEFAULT_PORT = 8765
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="oeleo-app", description=__doc__.splitlines()[0]
+    )
+    parser.add_argument(
+        "--config", default=None, help="TOML config file to show and edit."
+    )
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Address to listen on (default: this PC only). The page has no login.",
+    )
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--native", action="store_true", help="Open in its own window.")
+    parser.add_argument(
+        "--no-browser", action="store_true", help="Do not open a browser."
+    )
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
+    dotenv.load_dotenv(dotenv.find_dotenv(usecwd=True))
+    cfg_path = status.config_path(args.config)
+
+    if args.host not in ("127.0.0.1", "localhost"):
+        print(
+            f"Warning: listening on {args.host}. Anyone who can reach this PC on port "
+            f"{args.port} can change oeleo's settings and start runs.",
+            file=sys.stderr,
+        )
+
+    from nicegui import ui  # imported late so --help is fast
+
+    from oeleo_app.ui import build_root
+
+    ui.run(
+        build_root(cfg_path),
+        host=args.host,
+        port=args.port,
+        title="oeleo",
+        native=args.native,
+        show=not args.no_browser,
+        reload=False,
+        show_welcome_message=False,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

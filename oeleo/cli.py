@@ -17,6 +17,7 @@ oeleo config init              # save current OELEO_/OA_ settings to a config fi
 
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import List, Optional
@@ -47,7 +48,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     screen_level = logging.DEBUG if args.verbose else logging.WARNING
     start_logger(screen_level=screen_level, only_oeleo=True)
 
-    worker = _make_worker(args.target, args.dry_run)
+    target = args.target or os.environ.get("OELEO_TARGET", "local")
+    if target not in TARGETS:
+        print(
+            f"oeleo: OELEO_TARGET must be one of {', '.join(TARGETS)}", file=sys.stderr
+        )
+        return 2
+    worker = _make_worker(target, args.dry_run)
     try:
         worker.connect_to_db()
         worker.filter_local()
@@ -136,8 +143,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument(
         "--target",
         choices=TARGETS,
-        default="local",
-        help="Where files are copied to (default: local).",
+        default=None,
+        help="Where files are copied to (default: OELEO_TARGET, else local).",
     )
     p_run.add_argument(
         "--dry-run", action="store_true", help="Show what would be copied."

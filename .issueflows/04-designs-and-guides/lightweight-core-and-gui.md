@@ -21,7 +21,7 @@ installer are planned; script users must not pay for them.
 ## Order of work
 1. Lean core + CLI (v0.9.0).
 2. TOML config file shared by GUI and scripts (`oeleo/config.py`, `oeleo config` CLI). Tables `[oeleo]`/`[app]` map to `OELEO_`/`OA_` variables; env > .env > file; secrets left out of written files by default.
-3. `oeleo-app` NiceGUI prototype.
+3. `oeleo-app` NiceGUI page in `packages/oeleo-app` (uv workspace member): status (DB counts read-only via sqlite3, recent files, transfer log, log tail), settings form writing `oeleo.toml`, Run now = `oeleo run` subprocess. Binds 127.0.0.1 by default, no login. `OELEO_TARGET` picks local/ssh/sharepoint.
 4. Inno Setup installer + Windows build job in CI.
 
 ## Alternatives considered

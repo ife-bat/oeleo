@@ -87,6 +87,7 @@ apply_config()         # then oeleo.toml fills in what is not set
 
 ### Core transfer settings
 
+- `OELEO_TARGET`: destination type for `oeleo run` and the GUI: `local` (default), `ssh` or `sharepoint`.
 - `OELEO_BASE_DIR_FROM`: local source directory.
 - `OELEO_BASE_DIR_TO`: destination directory (local or remote, depending on connector).
 - `OELEO_FILTER_EXTENSION`: file extension filter (include the dot, e.g. `.csv`).
