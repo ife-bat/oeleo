@@ -32,6 +32,7 @@ MODULES = [
     "oeleo",
     "oeleo.checkers",
     "oeleo.cli",
+    "oeleo.config",
     "oeleo.connectors",
     "oeleo.console",
     "oeleo.filters",

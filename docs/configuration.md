@@ -1,6 +1,6 @@
 # Configuration
 
-Configuration is done with environment variables, typically via a `.env` file loaded with `python-dotenv`.
+Configuration is done with environment variables, typically via a `.env` file loaded with `python-dotenv`. The same settings can also live in an `oeleo.toml` config file (see [Config file](#config-file)), which the `oeleo` command and the GUI read.
 
 ## Example `.env`
 
@@ -40,6 +40,48 @@ OELEO_LOG_DIR=C:\oeleo\logs
 ```
 
 Never commit a real `.env` file. See `.env_example` in the repository for a template.
+
+## Config file
+
+An `oeleo.toml` file holds the same settings as the environment variables. Each table is a prefix, and keys are the variable names without the prefix, in lower case:
+
+```toml
+[oeleo]                          # OELEO_* variables
+base_dir_from = 'C:\data\local'  # single quotes: backslashes are kept as-is
+base_dir_to = 'C:\data\pub'
+filter_extension = ".csv"
+db_name = "local2pub.db"
+verify = true
+min_file_age = 30
+
+[app]                            # OA_* variables
+hours_sleep = 0.5
+starts_with = ["cell", "batch"]  # joined with ";"
+```
+
+**Which file is used**, first match wins: `--config PATH` on the command line, the `OELEO_CONFIG` variable, `oeleo.toml` in the current folder, then the per-user file (`%APPDATA%\oeleo\oeleo.toml` on Windows, `~/.config/oeleo/oeleo.toml` elsewhere).
+
+**Precedence**, highest first: environment variables, the `.env` file, the config file. A value in the config file never replaces one that is already set.
+
+**From the command line:**
+
+```bash
+oeleo config path    # which file is used
+oeleo config show    # settings in effect (passwords and secrets masked)
+oeleo config init    # save the current OELEO_/OA_ settings (e.g. from .env) to the user config file
+```
+
+`oeleo config init` leaves out passwords and client secrets unless you pass `--include-secrets`. Keep those in the environment or a protected `.env`.
+
+**From a script:** scripts are not affected by the config file unless they ask for it:
+
+```python
+import dotenv
+from oeleo.config import apply_config
+
+dotenv.load_dotenv()   # optional: .env first, so it wins
+apply_config()         # then oeleo.toml fills in what is not set
+```
 
 ## Environment variables reference
 

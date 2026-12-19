@@ -1,8 +1,8 @@
 """Command line interface for oeleo.
 
 Built on the standard library (``argparse``) so it adds no dependencies.
-Settings come from environment variables or a ``.env`` file, the same way
-as when oeleo is used from a script.
+Settings come from environment variables, a ``.env`` file and an
+``oeleo.toml`` config file, in that order of precedence (see oeleo.config).
 
 Examples
 --------
@@ -11,11 +11,14 @@ oeleo run                      # one pass, local -> local
 oeleo run --target ssh         # one pass, local -> SSH server (needs oeleo[ssh])
 oeleo run --dry-run --env-file my.env
 oeleo dump-db --format csv --output filelist.csv
+oeleo config show              # settings in effect, secrets masked
+oeleo config init              # save current OELEO_/OA_ settings to a config file
 """
 
 import argparse
 import logging
 import sys
+from pathlib import Path
 from typing import List, Optional
 
 import dotenv
@@ -73,6 +76,41 @@ def cmd_dump_db(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_config_path(args: argparse.Namespace) -> int:
+    from oeleo import config
+
+    if args.config_used:
+        print(args.config_used)
+    else:
+        print(f"No config file found. Default location: {config.user_config_path()}")
+    return 0
+
+
+def cmd_config_show(args: argparse.Namespace) -> int:
+    from oeleo import config
+
+    print(f"# config file: {args.config_used or 'none'}")
+    for name, value in config.current_settings(mask_secrets=True).items():
+        print(f"{name}={value}")
+    return 0
+
+
+def cmd_config_init(args: argparse.Namespace) -> int:
+    from oeleo import config
+
+    path = Path(args.path) if args.path else config.user_config_path()
+    if path.exists() and not args.force:
+        print(f"{path} already exists (use --force to replace it)", file=sys.stderr)
+        return 1
+    settings = config.env_to_config(include_secrets=args.include_secrets)
+    config.write_config(settings, path)
+    count = sum(len(table) for table in settings.values())
+    print(f"Wrote {count} settings to {path}")
+    if not args.include_secrets:
+        print("Passwords and secrets were left out; keep them in the environment.")
+    return 0
+
+
 def cmd_version(args: argparse.Namespace) -> int:
     print(f"oeleo {oeleo.__version__}")
     return 0
@@ -86,6 +124,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--env-file",
         default=None,
         help="Read settings from this .env file (default: .env in the current folder).",
+    )
+    parser.add_argument(
+        "--config",
+        default=None,
+        help="TOML config file (default: $OELEO_CONFIG, ./oeleo.toml, then the user config file).",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -120,6 +163,28 @@ def build_parser() -> argparse.ArgumentParser:
     p_dump.add_argument("-v", "--verbose", action="store_true")
     p_dump.set_defaults(func=cmd_dump_db)
 
+    p_config = sub.add_parser("config", help="Show or create the config file.")
+    config_sub = p_config.add_subparsers(dest="config_command", required=True)
+    p_cpath = config_sub.add_parser("path", help="Show which config file is used.")
+    p_cpath.set_defaults(func=cmd_config_path)
+    p_cshow = config_sub.add_parser("show", help="Show the settings in effect.")
+    p_cshow.set_defaults(func=cmd_config_show)
+    p_cinit = config_sub.add_parser(
+        "init", help="Save the current OELEO_/OA_ settings to a config file."
+    )
+    p_cinit.add_argument(
+        "--path", default=None, help="Where to write (default: user config file)."
+    )
+    p_cinit.add_argument(
+        "--force", action="store_true", help="Replace an existing file."
+    )
+    p_cinit.add_argument(
+        "--include-secrets",
+        action="store_true",
+        help="Also write passwords and client secrets (not recommended).",
+    )
+    p_cinit.set_defaults(func=cmd_config_init)
+
     p_version = sub.add_parser("version", help="Show the oeleo version.")
     p_version.set_defaults(func=cmd_version)
 
@@ -132,6 +197,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         dotenv.load_dotenv(args.env_file)
     else:
         dotenv.load_dotenv(dotenv.find_dotenv(usecwd=True))
+
+    from oeleo.config import apply_config
+
+    # Applied after .env and without overriding, so the environment wins.
+    try:
+        args.config_used = apply_config(args.config)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"oeleo: {e}", file=sys.stderr)
+        return 2
     return args.func(args)
 
 

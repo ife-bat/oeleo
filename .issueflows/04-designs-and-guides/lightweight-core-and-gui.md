@@ -20,7 +20,7 @@ installer are planned; script users must not pay for them.
 
 ## Order of work
 1. Lean core + CLI (v0.9.0).
-2. TOML config file shared by GUI and scripts (`tomllib`, env vars override).
+2. TOML config file shared by GUI and scripts (`oeleo/config.py`, `oeleo config` CLI). Tables `[oeleo]`/`[app]` map to `OELEO_`/`OA_` variables; env > .env > file; secrets left out of written files by default.
 3. `oeleo-app` NiceGUI prototype.
 4. Inno Setup installer + Windows build job in CI.
 
