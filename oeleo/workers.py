@@ -120,38 +120,48 @@ class MockWorker(WorkerBase):
 class Worker(WorkerBase):
     """The worker class is responsible for orchestrating the transfers.
 
-    A typical transfer consists of the following steps:
-    1. Asking the bookkeeper to connect to its database.
-    >>> worker.connect_to_db()
-    2. Collect (and filter) the files in the local directory that are candidates for copying to
-       the external directory (server).
-    >>> worker.filter_local(additional_filters=my_filters)
-    3. Calculate checksum for each file collected and check copy if they have changed.
-    >>> worker.run()
+    A typical transfer has three steps:
 
-    A worker needs to be initiated with the at least the following handlers:
-        checker: Checker object
-        bookkeeper: DbHandler to interact with the db
-        local_connector: Connector = None
-        external_connector: Connector = None
+    1. Ask the bookkeeper to connect to its database (`connect_to_db`).
+    2. Collect (and filter) the files in the local directory that are
+       candidates for copying to the external directory (`filter_local`).
+    3. Calculate the checksum of each collected file and copy the ones that
+       are new or have changed (`run`).
 
-    Additional optional arguments:
-        dry_run: Bool
-        extension: str (with the .)
-        reporter: Reporter
-        reconnect: Bool — when True, reconnect the external connector before each
-            changed file (opt-in for flaky networks). Default False. A failed move
-            always reconnects once and retries regardless of this flag.
-        external_name_generator: Callable that accepts the class instance and a string
-        verify: Bool — re-checksum the file on the destination after each copy and
+    Most users create a worker with one of the factory functions
+    (`simple_worker`, `ssh_worker`, `sharepoint_worker`) instead of calling
+    this class directly.
+
+    Attributes:
+        checker: Checker object that calculates and compares checksums
+            (required).
+        bookkeeper: DbHandler that talks to the bookkeeping database
+            (required).
+        local_connector: Connector for the folder to copy from.
+        external_connector: Connector for the destination.
+        dry_run: if True, report what would be copied without copying or
+            updating the database.
+        extension: file extension to filter on, including the dot (`.csv`).
+        reporter: Reporter used for console and log output.
+        reconnect: if True, reconnect the external connector before each
+            changed file (opt-in for flaky networks). Default False. A failed
+            move always reconnects once and retries regardless of this flag.
+        external_name_generator: callable that takes the worker and a local
+            path and returns the destination path.
+        verify: re-checksum the file on the destination after each copy and
             only record it as done if it matches (default True).
-        quick_check: Bool — skip hashing a file whose size and modification time
-            are unchanged since it was last copied (default True).
-        min_file_age: seconds — leave files modified more recently than this for
-            the next run, so files that are still being written are not copied
-            half-way (default 0, off).
-        transfer_log: path or TransferLog — append a hash-chained JSON line for
+        quick_check: skip hashing a file whose size and modification time are
+            unchanged since it was last copied (default True).
+        min_file_age: seconds; leave files modified more recently than this
+            for the next run, so files that are still being written are not
+            copied half-way (default 0, off).
+        transfer_log: path or TransferLog; append a hash-chained JSON line for
             every completed copy (default None, off).
+
+    Examples:
+        >>> worker.connect_to_db()
+        >>> worker.filter_local(additional_filters=my_filters)
+        >>> worker.run()
     """
 
     checker: Any
@@ -769,7 +779,7 @@ def simple_worker(
     Returns:
         simple worker that can copy files between two local folder.
 
-    Usage:
+    Examples:
         >>> my_oeleo = simple_worker()  # reads necessary settings from .env or ENVs as default.
         >>> my_oeleo.filter_local()  # or my_oeleo.add_local(["file1.csv", "file2.csv"])
         >>> my_oeleo.run()
