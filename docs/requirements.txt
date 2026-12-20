@@ -1,3 +1,4 @@
 # Pinned for reproducible Read the Docs builds (see .readthedocs.yaml).
 # Local development: uv sync --group docs
 zensical==0.0.60
+mkdocstrings-python==2.0.11
