@@ -153,38 +153,3 @@ def additional_filtering(
             func = partial(filter_func, value=filter_val)
         file_list = filter(func, file_list)
     return file_list
-
-
-def main():
-    directory = Path("../check/from").resolve()
-    not_before = datetime(year=2022, month=5, day=1, hour=1, minute=0, second=0)
-    not_after = datetime(year=2023, month=8, day=4, hour=1, minute=0, second=0)
-    not_contains = ["2", "3"]
-    excluded = ["file_number_5.xyz", "file_number_6.xyz"]
-    print(f"not_before: {not_before}")
-    print(f"not_after: {not_after}")
-    print(f"not_contains: {not_contains}")
-    print(f"excluded: {excluded}")
-
-    for f in directory.glob("*"):
-        print(f"file: {f}: {datetime.fromtimestamp(f.stat().st_mtime)}")
-    extension = ".xyz"
-
-    print("Starting...")
-
-    my_filters = [
-        ("not_before", not_before),
-        ("not_after", not_after),
-        ("not_contains", not_contains),
-        ("excluded", excluded),
-    ]
-
-    g = base_filter(directory, extension, additional_filters=my_filters)
-    print("This is what I got after filtering:")
-    for n, f in enumerate(g):
-        st_mtime = datetime.fromtimestamp(f.stat().st_mtime)
-        print(f"{n + 1}: {f} {st_mtime}")
-
-
-if __name__ == "__main__":
-    main()

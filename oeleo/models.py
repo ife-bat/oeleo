@@ -87,24 +87,20 @@ class MockDbHandler(DbHandler):
         self.record = None
 
     def initialize_db(self):
-        print("INITIALIZING DB")
+        log.debug("mock initialize_db")
 
     def register(
         self, f: Path, key: str | None = None, external_name: str | None = None
     ):
-        print(f"REGISTERING {key or f}")
+        log.debug(f"mock register {key or f}")
 
     def is_changed(self, **checks) -> bool:
-        print("CHECKING IF IT HAS CHANGED")
-        print(f"checks: {checks}")
         _is_changed = random.choice([True, False])
-        print(f"is-changed: {_is_changed}")
+        log.debug(f"mock is_changed({checks}) -> {_is_changed}")
         return _is_changed
 
     def update_record(self, external_name: Path, code: int = 1, **checks: Any):
-        print("UPDATE RECORD IN DB")
-        print(f"external name: {external_name}")
-        print(f"additional checks: {checks}")
+        log.debug(f"mock update_record({external_name}, {checks})")
 
     def update_stat(self, size, mtime):
         pass

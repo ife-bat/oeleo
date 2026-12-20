@@ -372,7 +372,7 @@ class SSHConnector(Connector):
 
         # experimental feature:
         if additional_filters := kwargs.get("additional_filters"):
-            logging.debug(
+            log.debug(
                 f"Got additional_filters for SSHConnector. This is not implemented yet! {additional_filters}"
             )
 

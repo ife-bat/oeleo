@@ -15,6 +15,8 @@ FILE_LOG_MESSAGE_FORMAT_ALL = (
     "[%(asctime)s - %(name)24s] || %(levelname)7s || %(message)s"
 )
 
+log = logging.getLogger("oeleo")
+
 FILE_LOG_MAX_BYTES = 1_000_000
 FILE_LOG_BACKUP_COUNT = 3
 
@@ -95,16 +97,16 @@ def _make_screen_handler() -> logging.Handler:
 
 
 def start_logger(logdir=None, only_oeleo=False, screen_level=logging.CRITICAL):
-    """Start logging to file for the oeleo package"""
+    """Configure the root logger: a screen handler and a rotating file handler."""
 
-    log = logging.getLogger()
-    log.setLevel(logging.DEBUG)
+    root = logging.getLogger()
+    root.setLevel(logging.DEBUG)
 
     # create screen logger:
     screen_handler = _make_screen_handler()
     screen_handler.setLevel(screen_level)
     screen_handler.setFormatter(logging.Formatter(STDOUT_LOG_MESSAGE_FORMAT))
-    log.addHandler(screen_handler)
+    root.addHandler(screen_handler)
 
     # create start_logger for file:
     if logdir is None:
@@ -114,7 +116,7 @@ def start_logger(logdir=None, only_oeleo=False, screen_level=logging.CRITICAL):
 
     try:
         logdir.mkdir(exist_ok=True)
-    except Exception as e:
+    except OSError as e:
         log.debug(f"Could not use log directory {logdir}: {e}")
         logdir = Path(os.getcwd())
         log.debug(f"Using {logdir} instead")
@@ -132,7 +134,7 @@ def start_logger(logdir=None, only_oeleo=False, screen_level=logging.CRITICAL):
     else:
         file_handler.setFormatter(logging.Formatter(FILE_LOG_MESSAGE_FORMAT_ALL))
 
-    log.addHandler(file_handler)
+    root.addHandler(file_handler)
 
 
 _DUMP_ROW_FIELDS = (
@@ -262,9 +264,9 @@ def dump_bookkeeper(
 
     if fmt == "human":
         if verbose:
-            logging.info("... dumping 'filelist' table")
-            logging.info(f"... file: {bookkeeper.db_name}")
-            logging.info(" records ".center(80, "="))
+            log.info("... dumping 'filelist' table")
+            log.info(f"... file: {bookkeeper.db_name}")
+            log.info(" records ".center(80, "="))
         n_records = len(bookkeeper.db_model)
         if code is None:
             records = bookkeeper.db_model.filter()
@@ -272,23 +274,23 @@ def dump_bookkeeper(
             records = bookkeeper.db_model.filter(code=code)
         if verbose:
             for i, record in enumerate(records):
-                logging.info(
+                log.info(
                     f" pk {record._pk:03} [{i:03}:{n_records:03}] ".center(80, "-")
                 )
-                logging.info(f"local_name:     {record.local_name}")
-                logging.info(f"external_name:  {record.external_name}")
-                logging.info(f"code:           {record.code}")
-                logging.info(f"processed_date: {record.processed_date}")
-                logging.info(f"checksum:       {record.checksum}")
+                log.info(f"local_name:     {record.local_name}")
+                log.info(f"external_name:  {record.external_name}")
+                log.info(f"code:           {record.code}")
+                log.info(f"processed_date: {record.processed_date}")
+                log.info(f"checksum:       {record.checksum}")
 
-            logging.info(80 * "=")
+            log.info(80 * "=")
         else:
             for record in records:
                 txt = (
                     f"{record._pk:05}\tc={record.code}\t"
                     f"lf={record.local_name}\tef={record.external_name}"
                 )
-                logging.info(txt)
+                log.info(txt)
         return None
 
     rows = _filelist_rows(bookkeeper, code=code)

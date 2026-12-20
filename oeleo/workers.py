@@ -249,7 +249,7 @@ class Worker(WorkerBase):
             except PermissionError as e:
                 log.error(f"Permission denied when checking {f}: {e}")
                 return None
-            except Exception as e:
+            except OSError as e:  # e.g. locked by the instrument software
                 log.error(f"Error when checking {f}: {e}")
                 time.sleep(sleep_time)
                 check_counter += 1
@@ -336,7 +336,7 @@ class Worker(WorkerBase):
 
                 else:
                     self.number_of_duplicates_out_of_sync += 1
-                    logging.debug(f"{f.name} -> {self.external_name}")
+                    log.debug(f"{f.name} -> {self.external_name}")
                     exists = False
                     code = 0
 
@@ -445,10 +445,10 @@ class Worker(WorkerBase):
                 failed_file = self._process_file(f)
                 if failed_file:
                     failed_files.append(failed_file)
-            except OeleoConnectionError:
+            except (OeleoConnectionError, OeleoShutdown):
                 raise
-            except Exception as e:
-                log.error(f"Error when processing file: {e}")
+            except Exception:
+                log.exception(f"Unexpected error when processing {f}")
                 failed_files.append(f)
         return failed_files
 
@@ -597,8 +597,8 @@ class Worker(WorkerBase):
             log.error(msg)
             self.reporter.notify(msg, title="error")
             return f
-        except Exception as e:
-            log.error(f"Error when checking {f}: {e}")
+        except Exception:
+            log.exception(f"Unexpected error when checking {f}")
             return f
 
         if self._upgrade_legacy_checksum(f, checks, size, mtime):
