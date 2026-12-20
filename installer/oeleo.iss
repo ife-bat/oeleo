@@ -40,7 +40,7 @@ MinVersion=10.0
 ChangesEnvironment=yes
 OutputDir=build
 OutputBaseFilename=oeleo-setup-{#AppVersion}
-SetupIconFile=..\app\oeleo.ico
+SetupIconFile=oeleo.ico
 UninstallDisplayIcon={app}\oeleo.ico
 Compression=lzma2/max
 SolidCompression=yes
@@ -53,7 +53,7 @@ Name: "desktopicon"; Description: "Desktop shortcut to the oeleo status page"; F
 [Files]
 Source: "build\bundle\python\*"; DestDir: "{app}\python"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "build\bundle\VERSION"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\app\oeleo.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "oeleo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "oeleo.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "allow-users-run-task.ps1"; DestDir: "{app}"; Flags: ignoreversion
 ; Written to config\oeleo.toml by the [Code] section on first install only.
