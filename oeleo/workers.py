@@ -173,7 +173,7 @@ class Worker(WorkerBase):
     reporter: ReporterBase = field(default_factory=Reporter)
     external_name_generator: Callable[[Any, Path], Path] = field(default=None)
     reconnect: bool = False
-    file_names: Iterable[Path] = field(init=False, default_factory=list)
+    file_names: List[Path] = field(init=False, default_factory=list)
     subdirs: bool = False
     external_subdirs: bool = False
     verify: bool = True
@@ -206,22 +206,20 @@ class Worker(WorkerBase):
         self.bookkeeper.initialize_db()
         log.debug(f"Connecting to db -> '{self.bookkeeper.db_name}' DONE")
 
-    def add_local(self, local_files: Iterable) -> List:
-        """Add the files that should be processed."""
-        if not isinstance(local_files, list):
-            log.warning(
-                "Please provide a list for local files when using add_local. "
-                "If it is a generator, you will have to re-run "
-                "add_local before each call to check or run."
-            )
-            local_files = list(local_files)
+    def add_local(self, local_files: Iterable[Path]) -> List[Path]:
+        """Add the files that should be processed.
+
+        Any iterable works (list, tuple, generator). It is stored as a list,
+        because ``check`` and ``run`` both loop over the same files.
+        """
+        local_files = list(local_files)
         self.status = ("state", "filter-local")
         self.status = ("filtered_once", False)
         self.file_names = local_files
         log.debug(f"Adding {len(local_files)} files to the worker")
         return local_files
 
-    def filter_local(self, **kwargs):
+    def filter_local(self, **kwargs) -> List[Path]:
         """Selects the files that should be processed through filtering."""
         self.status = ("state", "filter-local")
         self.status = ("filtered_once", True)
@@ -235,7 +233,7 @@ class Worker(WorkerBase):
 
         return local_files
 
-    def filter_external(self, **kwargs):
+    def filter_external(self, **kwargs) -> List[Path]:
         """Filter for external files that correspond to local ones."""
         self.status = ("state", "filter-external")
         external_files = self.external_connector.base_filter_sub_method(
@@ -288,10 +286,11 @@ class Worker(WorkerBase):
 
             progress.remove_task(task)
 
-            # cannot be a generator since we need to do a `if in` lookup:
+            # A set, since every local file does an `in` lookup against it
+            # (a list would make the check scale as local x external files):
             task = progress.add_task("Getting external files...", total=None)
             try:
-                external_files = list(self.filter_external(**kwargs))
+                external_files = set(self.filter_external(**kwargs))
             except OeleoConnectionError as e:
                 msg = f"Failed to list external files; aborting check ({e})"
                 self.reporter.report(msg)
