@@ -15,5 +15,20 @@ nav = [
   {"Configuration" = "configuration.md"},
   {"Transfers" = "transfers.md"},
   {"Database" = "database.md"},
+  {"API reference" = "api.md"},
   {"Development" = "development.md"},
 ]
+
+# API reference: generated from docstrings by mkdocstrings (see docs/api.md).
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["."]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+show_source = false
+show_root_heading = true
+show_root_full_path = true
+separate_signature = true
+heading_level = 3
+members_order = "source"
+docstring_style = "google"
+filters = ["!^_"]

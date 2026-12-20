@@ -2,9 +2,9 @@
 
 Python package / app for transferring files from an instrument PC to a data server.
 
-`oeleo` is **one-eyed**: transfer state is tracked only on the local side (SQLite bookkeeping by checksum). Configuration uses environment variables.
+`oeleo` is **one-eyed**: transfer state is tracked only on the local side (SQLite bookkeeping by checksum). Settings come from environment variables, a `.env` file or an `oeleo.toml` file.
 
-**Documentation:** see the [`docs/`](docs/) folder (Zensical). Preview locally with `uv sync --group docs` then `uv run zensical serve`. A Read the Docs site will be wired up separately.
+**Documentation:** https://oeleo.readthedocs.io (built from the [`docs/`](docs/) folder with Zensical). Preview locally with `uv sync --group docs` then `uv run zensical serve`.
 
 ## Install
 
@@ -58,7 +58,7 @@ if __name__ == "__main__":
   main()
 ```
 
-More examples (scheduler, SSH), full env-var reference, and database details: [docs/usage.md](docs/usage.md), [docs/configuration.md](docs/configuration.md), [docs/database.md](docs/database.md).
+More examples (scheduler, SSH), the settings reference, database details and the API reference are on the [docs site](https://oeleo.readthedocs.io).
 
 ## Licence
 

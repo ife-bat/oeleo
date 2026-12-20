@@ -27,7 +27,7 @@ uv publish   # uses PyPI token from the environment / keyring
 
 ## Documentation (Zensical)
 
-Docs live under `docs/` and are built with [Zensical](https://zensical.org/). Publishing is intended for Read the Docs (see `.readthedocs.yaml` at the repo root).
+Docs live under `docs/` and are built with [Zensical](https://zensical.org/). They are published at https://oeleo.readthedocs.io (see `.readthedocs.yaml` at the repo root). The [API reference](api.md) is generated from docstrings by mkdocstrings, so write docstrings in Google style (`Args:`, `Returns:`).
 
 ```bash
 # Install the docs tool
@@ -40,7 +40,9 @@ uv run zensical serve
 uv run zensical build
 ```
 
-Read the Docs installs from `docs/requirements.txt` and runs `zensical build`. Connecting the GitHub repo in the RTD UI is a separate ops step.
+Read the Docs installs from `docs/requirements.txt` and runs `zensical build`. It rebuilds `latest` on every push to `main` through the GitHub webhook; if the site stops updating, check *Admin → Integrations* and the *Builds* list in the Read the Docs dashboard.
+
+Every Markdown file under `docs/` is published, even if it is not in `nav`. Keep internal notes elsewhere. The issue-flow guide lives in `.issueflows/04-designs-and-guides/issue-workflow.md`; set `ISSUEFLOW_DOCS_DIR=.issueflows/04-designs-and-guides` before running `issue-flow update` so it is not written back into `docs/`.
 
 ### Development lead
 

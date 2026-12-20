@@ -81,6 +81,7 @@ dev = [
 ]
 docs = [
     "zensical>=0.0.51",
+    "mkdocstrings-python>=2.0",
 ]
 
 # The GUI is a separate package in this repo so `oeleo` itself stays light.

@@ -14,7 +14,7 @@ from oeleo.workers import simple_worker, ssh_worker, sharepoint_worker
 
 
 DEFAULT_ENVIRONMENT = """
-OELEO_BASE_DIR_FROM=C:\scripting\oeleo\check\from
+OELEO_BASE_DIR_FROM=C:\\scripting\\oeleo\\check\\from
 OELEO_BASE_DIR_TO=/somewher_in_myserver
 OELEO_FILTER_EXTENSION=.xyz
 OELEO_DB_NAME=test_app.db
