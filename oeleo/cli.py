@@ -19,19 +19,23 @@ import argparse
 import logging
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import List, Optional
+from typing import TYPE_CHECKING
 
 import oeleo
+
+if TYPE_CHECKING:
+    from oeleo.workers import Worker
 
 TARGETS = ("local", "ssh", "sharepoint")
 
 
-def _make_worker(target: str, dry_run: bool):
+def _make_worker(target: str, dry_run: bool) -> "Worker":
     # Imported here so `oeleo version` and `oeleo --help` stay fast.
     from oeleo.workers import sharepoint_worker, simple_worker, ssh_worker
 
-    factories = {
+    factories: dict[str, Callable[..., Worker]] = {
         "local": simple_worker,
         "ssh": ssh_worker,
         "sharepoint": sharepoint_worker,
@@ -197,7 +201,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     from oeleo.config import apply_config, load_env_file
 

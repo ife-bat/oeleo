@@ -6,6 +6,27 @@ on:
   pull_request:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install dependencies
+        run: uv sync --all-packages --extra ssh --extra sharepoint --extra rich --extra watch
+
+      - name: Ruff (lint)
+        run: uv run ruff check oeleo packages/oeleo-app/src tests packages/oeleo-app/tests
+
+      - name: Ruff (format)
+        run: uv run ruff format --check oeleo packages/oeleo-app/src tests packages/oeleo-app/tests
+
+      - name: mypy
+        run: uv run mypy oeleo packages/oeleo-app/src
+
   unit:
     runs-on: ubuntu-latest
     steps:
@@ -24,7 +45,8 @@ jobs:
         run: uv sync --extra ssh --extra sharepoint --extra rich --extra watch
 
       - name: Run unit tests (exclude ssh)
-        run: uv run pytest -m "not ssh"
+        # Fails if line coverage of the oeleo package drops below 80 %.
+        run: uv run pytest -m "not ssh" --cov=oeleo --cov-report=term --cov-fail-under=80
 
   core-only:
     # A bare `pip install oeleo` must stay lightweight (no extras pulled in).

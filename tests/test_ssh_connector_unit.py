@@ -1,0 +1,163 @@
+"""SSHConnector behaviour with a fake Fabric connection (no SSH server needed)."""
+
+from pathlib import PurePosixPath
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from oeleo import connectors
+from oeleo.connectors import SSHConnector
+from oeleo.errors import OeleoConnectionError
+
+
+@pytest.fixture
+def ssh_env(monkeypatch):
+    monkeypatch.setenv("OELEO_PASSWORD", "secret")
+    monkeypatch.setenv("OELEO_USERNAME", "tester")
+    monkeypatch.setenv("OELEO_EXTERNAL_HOST", "localhost")
+
+
+def _result(ok=True, stdout=""):
+    r = MagicMock()
+    r.ok = ok
+    r.stdout = stdout
+    return r
+
+
+@pytest.fixture
+def con(ssh_env):
+    """A connector whose Fabric connection is a MagicMock."""
+    c = SSHConnector(directory="/remote", use_password=True, copy_tool="builtin")
+    c.c = MagicMock()
+    c.c.run.return_value = _result()
+    return c
+
+
+def test_reconnect_wraps_errors(con):
+    con.c.close.side_effect = RuntimeError("socket closed")
+    with pytest.raises(OeleoConnectionError, match="close"):
+        con.reconnect()
+
+    con.c.close.side_effect = None
+    with (
+        patch.object(con, "connect", side_effect=RuntimeError("refused")),
+        pytest.raises(OeleoConnectionError, match="connect"),
+    ):
+        con.reconnect()
+
+
+def test_ensure_connection(con):
+    con.ensure_connection()
+    assert con.c.run.call_args.args[0] == "test -d /remote"
+
+    con.c.run.return_value = _result(ok=False)
+    with pytest.raises(OeleoConnectionError, match="not available"):
+        con.ensure_connection()
+
+    con.c.run.side_effect = EOFError()
+    with pytest.raises(OeleoConnectionError, match="Lost connection"):
+        con.ensure_connection()
+
+
+def test_ensure_connection_connects_first(con):
+    con.c = None
+    with (
+        patch.object(con, "connect", side_effect=RuntimeError("refused")),
+        pytest.raises(OeleoConnectionError, match="Could not connect"),
+    ):
+        con.ensure_connection()
+
+
+def test_listing_skips_temporary_upload_files(con):
+    con.c.run.return_value = _result(
+        stdout="/remote/a.xyz\n/remote/.a.xyz.oeleo-tmp\n/remote/b.xyz\n"
+    )
+    with patch.object(connectors.tools, "is_temporary_name", lambda f: "tmp" in f):
+        files = con.base_filter_sub_method(".xyz")
+    assert files == [PurePosixPath("/remote/a.xyz"), PurePosixPath("/remote/b.xyz")]
+    assert "-maxdepth 1" in con.c.run.call_args.args[0]
+
+
+def test_listing_with_subdirs_has_no_depth_limit(con):
+    con.include_subdirs = True
+    con.base_filter_sub_method([".xyz", ".csv"])
+    commands = [call.args[0] for call in con.c.run.call_args_list]
+    assert len(commands) == 2
+    assert all("-maxdepth" not in cmd for cmd in commands)
+
+
+def test_checksum_uses_first_word_of_output(con):
+    con.c.run.return_value = _result(stdout="abc123  /remote/a.xyz\n")
+    assert con.calculate_checksum("a.xyz", algorithm="sha256") == "abc123"
+    assert con.c.run.call_args.args[0] == "sha256sum /remote/a.xyz"
+
+
+def test_move_uploads_to_temporary_name_then_renames(con):
+    to = PurePosixPath("/remote/sub/a.xyz")
+    assert con.move_func("local/a.xyz", to) is True
+
+    assert con.c.run.call_args_list[0].args[0] == "mkdir -p /remote/sub"
+    remote_tmp = con.c.put.call_args.kwargs["remote"]
+    assert remote_tmp != str(to)
+    con.c.sftp.return_value.posix_rename.assert_called_once_with(remote_tmp, str(to))
+
+
+def test_move_falls_back_to_plain_rename(con):
+    sftp = con.c.sftp.return_value
+    sftp.posix_rename.side_effect = OSError("not supported")
+    assert con.move_func("local/a.xyz", PurePosixPath("/remote/a.xyz")) is True
+    sftp.remove.assert_called_once_with("/remote/a.xyz")
+    sftp.rename.assert_called_once()
+
+
+def test_move_retries_then_gives_up(con):
+    con.c.put.side_effect = OSError("broken pipe")
+    with (
+        patch.object(connectors.time, "sleep"),
+        patch.object(con, "reconnect") as reconnect,
+    ):
+        assert con.move_func("local/a.xyz", PurePosixPath("/remote/a.xyz")) is False
+    assert con.c.put.call_count == connectors.CONNECTION_RETRIES
+    assert reconnect.call_count == connectors.CONNECTION_RETRIES
+
+
+def test_rsync_is_not_used_with_password_login(ssh_env):
+    c = SSHConnector(directory="/remote", use_password=True, copy_tool="rsync")
+    assert c.active_tool == "builtin"
+
+
+def test_rsync_is_used_when_everything_is_in_place(ssh_env, monkeypatch):
+    monkeypatch.setenv("OELEO_KEY_FILENAME", "/keys/id")
+    monkeypatch.setattr(connectors.sys, "platform", "linux")
+    c = SSHConnector(directory="/remote", use_password=False, copy_tool="auto")
+    c.c = MagicMock()
+    c.c.run.return_value = _result(stdout="/usr/bin/rsync\n")
+    with (
+        patch.object(connectors.tools, "rsync_local_available", return_value=True),
+        patch.object(connectors.tools, "ssh_login_works", return_value=True),
+    ):
+        assert c.active_tool == "rsync"
+
+
+def test_rsync_failure_is_retried(ssh_env, monkeypatch):
+    monkeypatch.setenv("OELEO_KEY_FILENAME", "/keys/id")
+    c = SSHConnector(directory="/remote", use_password=False)
+    c.c = MagicMock()
+    c.c.run.return_value = _result()
+    c._active_tool = "rsync"
+    with (
+        patch.object(c, "_rsync_put", side_effect=[False, True]) as put,
+        patch.object(connectors.time, "sleep"),
+        patch.object(c, "reconnect"),
+    ):
+        assert c.move_func("local/a.xyz", PurePosixPath("/remote/a.xyz")) is True
+    assert put.call_count == 2
+
+
+def test_windows_server_paths(ssh_env):
+    c = SSHConnector(directory=r"C:\data", use_password=True, is_posix=False)
+    assert c._remote_shell_token(r"C:\my data") == '"C:\\my data"'
+    c.c = MagicMock()
+    c.c.run.return_value = _result()
+    c.ensure_connection()
+    assert c.c.run.call_args.args[0].startswith("if not exist")

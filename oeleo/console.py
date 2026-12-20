@@ -21,12 +21,7 @@ class PlainConsole:
 try:
     from rich.console import Console
 except ImportError:  # rich is optional
-    Console = PlainConsole
+    Console = PlainConsole  # type: ignore[misc,assignment]
 
 simple_console = Console()
 console = Console()
-
-
-if __name__ == "__main__":
-    simple_console.print("Hello, Simple World!")
-    console.print("Hello, World!")

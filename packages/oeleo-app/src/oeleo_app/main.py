@@ -9,10 +9,8 @@ import argparse
 import os
 import secrets
 import sys
-from typing import List, Optional
 
 from oeleo.config import load_env_file
-
 from oeleo_app import status
 
 DEFAULT_PORT = 8765
@@ -76,13 +74,15 @@ def _refuse_if_elevated(no_console: bool = False) -> bool:
     try:  # pythonw.exe has no console, so show a message box instead
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, ELEVATED_MESSAGE, "oeleo", 0x30)
+        ctypes.windll.user32.MessageBoxW(  # type: ignore[attr-defined]
+            None, ELEVATED_MESSAGE, "oeleo", 0x30
+        )
     except (AttributeError, OSError):
         pass
     return True
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     no_console = _ensure_streams()
     args = build_parser().parse_args(argv)
     if _refuse_if_elevated(no_console):

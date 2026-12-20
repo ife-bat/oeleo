@@ -8,9 +8,9 @@ import pytest
 
 from oeleo import utils
 from oeleo.connectors import LocalConnector, OeleoConnectionError
-from oeleo.movers import simple_mover, connected_mover
-from oeleo.utils import start_logger
+from oeleo.movers import connected_mover, simple_mover
 from oeleo.schedulers import SimpleScheduler
+from oeleo.utils import start_logger
 from oeleo.workers import Worker, resolve_reconnect, simple_worker
 
 start_logger()
@@ -294,7 +294,7 @@ def test_failed_move_reconnects_even_when_reconnect_false(tmp_path):
 
     result = worker._process_file(f)
 
-    assert result is None
+    assert result is True
     assert external.reconnect.call_count == 1
     assert external.move_func.call_count == 2
 

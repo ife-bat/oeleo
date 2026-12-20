@@ -100,14 +100,14 @@ def example_with_ssh_connection_and_scheduler():
     dotenv.load_dotenv()
     logging.setLevel(logging.CRITICAL)
 
-    external_dir = "/home/jepe@ad.ife.no/Temp"
+    external_dir = "/home/myuser/Temp"
     filter_extension = ".res"
 
     register_password(os.environ["OELEO_PASSWORD"])
 
     worker = ssh_worker(
-        db_name=r"C:\scripting\oeleo\test_databases\test_ssh_to_odin.db",
-        base_directory_from=Path(r"C:\scripting\processing_cellpy\raw"),
+        db_name=r"C:\data\oeleo_databases\test_ssh_to_odin.db",
+        base_directory_from=Path(r"C:\data\raw"),
         base_directory_to=external_dir,
         extension=filter_extension,
     )
@@ -127,14 +127,14 @@ def example_check_with_ssh_connection():
     start_logger(screen_level=logging.DEBUG, only_oeleo=True)
     logging.info("Starting oeleo!")
 
-    external_dir = "/home/jepe@ad.ife.no/Temp"
+    external_dir = "/home/myuser/Temp"
     filter_extension = ".res"
 
     register_password(os.environ["OELEO_PASSWORD"])
 
     worker = ssh_worker(
-        db_name=r"C:\scripting\oeleo\test_databases\test_ssh_to_odin.db",
-        base_directory_from=Path(r"C:\scripting\processing_cellpy\raw"),
+        db_name=r"C:\data\oeleo_databases\test_ssh_to_odin.db",
+        base_directory_from=Path(r"C:\data\raw"),
         base_directory_to=external_dir,
         extension=filter_extension,
     )
@@ -163,8 +163,8 @@ def example_check_first_then_run():
 
     filter_extension = ".res"
     worker = simple_worker(
-        db_name=r"C:\scripting\oeleo\test_databases\another.db",
-        base_directory_from=Path(r"C:\scripting\processing_cellpy\raw"),
+        db_name=r"C:\data\oeleo_databases\another.db",
+        base_directory_from=Path(r"C:\data\raw"),
         base_directory_to=Path(r"C:\scripting\trash"),
         extension=filter_extension,
     )

@@ -1,11 +1,10 @@
-from collections import deque
-import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
 import os
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any, Callable, Iterable, List, Protocol, TypeVar, Union
+from pathlib import Path, PurePath
+from typing import Any, Protocol, TypeVar
 
 from oeleo.checkers import ChecksumChecker
 from oeleo.connectors import (
@@ -14,8 +13,8 @@ from oeleo.connectors import (
     OeleoConnectionError,
     OeleoShutdown,
     OeleoTransferError,
-    SSHConnector,
     SharePointConnector,
+    SSHConnector,
 )
 from oeleo.console import console
 from oeleo.filters import relative_posix
@@ -29,7 +28,7 @@ T = TypeVar("T")
 log = logging.getLogger("oeleo")
 
 
-def resolve_reconnect(reconnect: Union[bool, None] = None) -> bool:
+def resolve_reconnect(reconnect: bool | None = None) -> bool:
     """Resolve per-file reconnect: explicit kwarg, else OELEO_RECONNECT, else False."""
     if reconnect is not None:
         return reconnect
@@ -39,53 +38,28 @@ def resolve_reconnect(reconnect: Union[bool, None] = None) -> bool:
     return to_bool(raw)
 
 
-def chunkify(file_list: Iterable[T], n: int = 10) -> Iterable[List[T]]:
-    """Split a file-list into chunks of size n"""
-    file_list = iter(file_list)
-    buffer = deque()
-    while True:
-        try:
-            buffer.append(next(file_list))
-        except StopIteration:
-            break
-
-        if len(buffer) == n:
-            yield list(buffer)
-            buffer.clear()
-    if buffer:
-        yield list(buffer)
-
-
 class WorkerBase(Protocol):
     checker: Any
     bookkeeper: DbHandler
-    local_connector: Connector = None
-    external_connector: Connector = None
-    reporter: ReporterBase = None
+    local_connector: Connector
+    external_connector: Connector
+    reporter: ReporterBase
 
-    def connect_to_db(self):
-        ...
+    def connect_to_db(self): ...
 
-    def add_local(self, **kwargs):
-        ...
+    def add_local(self, local_files: Iterable[Path]) -> list[Path]: ...
 
-    def filter_local(self, **kwargs):
-        ...
+    def filter_local(self, **kwargs): ...
 
-    def filter_external(self, **kwargs):
-        ...
+    def filter_external(self, **kwargs): ...
 
-    def check(self, update_db=False, force=False, **kwargs):
-        ...
+    def check(self, update_db=False, force=False, **kwargs): ...
 
-    def run(self):
-        ...
+    def run(self): ...
 
-    def close(self):
-        ...
+    def close(self): ...
 
-    def die_if_necessary(self):
-        ...
+    def die_if_necessary(self): ...
 
 
 class MockWorker(WorkerBase):
@@ -102,7 +76,7 @@ class MockWorker(WorkerBase):
         console.log("Filtering external directory")
 
     def check(self, update_db=False, force=False, **kwargs):
-        console.log("Performing a comparison between local and " "external directory")
+        console.log("Performing a comparison between local and external directory")
         console.log(f" - update-db:  {update_db}")
         console.log(f" - kwargs:  {kwargs}")
 
@@ -146,8 +120,8 @@ class Worker(WorkerBase):
         reconnect: if True, reconnect the external connector before each
             changed file (opt-in for flaky networks). Default False. A failed
             move always reconnects once and retries regardless of this flag.
-        external_name_generator: callable that takes the worker and a local
-            path and returns the destination path.
+        external_name_generator: callable that takes the external connector
+            and a local path and returns the destination path.
         verify: re-checksum the file on the destination after each copy and
             only record it as done if it matches (default True).
         quick_check: skip hashing a file whose size and modification time are
@@ -166,101 +140,101 @@ class Worker(WorkerBase):
 
     checker: Any
     bookkeeper: DbHandler
+    local_connector: Connector
+    external_connector: Connector
     dry_run: bool = False
-    local_connector: Connector = None
-    external_connector: Connector = None
-    extension: str = None
+    extension: str | None = None
     reporter: ReporterBase = field(default_factory=Reporter)
-    external_name_generator: Callable[[Any, Path], Path] = field(default=None)
+    external_name_generator: Callable[[Any, Path], Path] | None = None
     reconnect: bool = False
-    file_names: List[Path] = field(init=False, default_factory=list)
+    file_names: list[Path] = field(init=False, default_factory=list)
     subdirs: bool = False
     external_subdirs: bool = False
     verify: bool = True
     quick_check: bool = True
     min_file_age: float = 0.0
     transfer_log: Any = None
-    _external_name: Union[Path, str] = field(init=False, default="")
-    _status: dict = field(init=False, default_factory=dict)
+    # What the worker is doing now ("check", "run", "finished", ...).
+    state: str = field(init=False, default="")
+    # Results of the last `check`:
+    number_of_local_files: int = field(init=False, default=0)
+    number_of_external_duplicates: int = field(init=False, default=0)
+    number_of_duplicates_out_of_sync: int = field(init=False, default=0)
+    # destination -> db key of the file copied there in this run (L5):
+    _claimed_external_names: dict[str, str] = field(init=False, default_factory=dict)
 
     def __post_init__(self):
         if self.dry_run:
             log.debug("DRY RUN")
             self.bookkeeper = MockDbHandler()
-        if self.transfer_log is not None and not isinstance(self.transfer_log, TransferLog):
+        if self.transfer_log is not None and not isinstance(
+            self.transfer_log, TransferLog
+        ):
             self.transfer_log = TransferLog(self.transfer_log)
-        self._claimed_external_names = {}
         self.external_connector.connect()
         self.reporter.notify("oeleo started", title="info")
-        self.number_of_local_files = 0
-        self.number_of_external_duplicates = 0
-        self.number_of_duplicates_out_of_sync = 0
 
-    def _reset_check_counter(self):
-        self.number_of_local_files = 0
-        self.number_of_external_duplicates = 0
-        self.number_of_duplicates_out_of_sync = 0
+    def _set_state(self, state: str) -> None:
+        """Remember what the worker is doing and tell the reporter."""
+        self.state = state
+        self.reporter.status(state)
 
     def connect_to_db(self):
-        self.status = ("state", "connect-to-db")
+        self._set_state("connect-to-db")
         self.bookkeeper.initialize_db()
         log.debug(f"Connecting to db -> '{self.bookkeeper.db_name}' DONE")
 
-    def add_local(self, local_files: Iterable[Path]) -> List[Path]:
+    def add_local(self, local_files: Iterable[Path]) -> list[Path]:
         """Add the files that should be processed.
 
         Any iterable works (list, tuple, generator). It is stored as a list,
         because ``check`` and ``run`` both loop over the same files.
         """
-        local_files = list(local_files)
-        self.status = ("state", "filter-local")
-        self.status = ("filtered_once", False)
-        self.file_names = local_files
-        log.debug(f"Adding {len(local_files)} files to the worker")
-        return local_files
+        self._set_state("filter-local")
+        self.file_names = list(local_files)
+        log.debug(f"Adding {len(self.file_names)} files to the worker")
+        return self.file_names
 
-    def filter_local(self, **kwargs) -> List[Path]:
+    def filter_local(self, **kwargs) -> list[Path]:
         """Selects the files that should be processed through filtering."""
-        self.status = ("state", "filter-local")
-        self.status = ("filtered_once", True)
-        local_files = list(
-            self.local_connector.base_filter_sub_method(self.extension, **kwargs)
-        )
+        self._set_state("filter-local")
+        self.file_names = [
+            Path(f)
+            for f in self.local_connector.base_filter_sub_method(
+                self.extension, **kwargs
+            )
+        ]
+        log.debug(f"Filtered local files: {self.file_names}")
+        return self.file_names
 
-        self.file_names = local_files
-        log.debug("Filtering files to the worker")
-        log.debug(f"Files: {local_files}")
-
-        return local_files
-
-    def filter_external(self, **kwargs) -> List[Path]:
+    def filter_external(self, **kwargs) -> list[PurePath]:
         """Filter for external files that correspond to local ones."""
-        self.status = ("state", "filter-external")
-        external_files = self.external_connector.base_filter_sub_method(
-            self.extension, **kwargs
-        )
+        self._set_state("filter-external")
         log.debug("Filtering external files to the worker")
-        return external_files
+        return list(
+            self.external_connector.base_filter_sub_method(self.extension, **kwargs)
+        )
 
     def _check_local(self, f: Path, sleep_time=1, max_check_counter=300):
+        """Checksum a local file, waiting while it is locked by another program.
+
+        Returns None if we are not allowed to read it.
+        """
         check_counter = 0
         while True:
             try:
-                local_vals = self.checker.check(
-                    f,
-                    connector=self.local_connector,
-                )
-                break
+                return self.checker.check(f, connector=self.local_connector)
             except PermissionError as e:
                 log.error(f"Permission denied when checking {f}: {e}")
                 return None
-            except Exception as e:
+            except OSError as e:  # e.g. locked by the instrument software
                 log.error(f"Error when checking {f}: {e}")
                 time.sleep(sleep_time)
                 check_counter += 1
                 if check_counter > max_check_counter:
-                    raise e
-        return local_vals
+                    raise
+
+    # ------------------------------------------------------------------ check
 
     def check(self, update_db=False, force=True, **kwargs):
         """Check for differences between the two directories.
@@ -274,7 +248,7 @@ class Worker(WorkerBase):
             sent to the filter functions.
         """
         log.debug("<CHECK>")
-        self.status = ("state", "check")
+        self._set_state("check")
         self.reporter.report(
             f"Comparing {self.local_connector.directory} <=> {self.external_connector.directory}"
         )
@@ -283,87 +257,91 @@ class Worker(WorkerBase):
             self.die_if_necessary()
             task = progress.add_task("Getting local files...", total=None)
             local_files = self.file_names or self.filter_local(**kwargs)
-
             progress.remove_task(task)
 
-            # A set, since every local file does an `in` lookup against it
-            # (a list would make the check scale as local x external files):
             task = progress.add_task("Getting external files...", total=None)
-            try:
-                external_files = set(self.filter_external(**kwargs))
-            except OeleoConnectionError as e:
-                msg = f"Failed to list external files; aborting check ({e})"
-                self.reporter.report(msg)
-                self.reporter.notify(msg, title="error")
-                raise
-            log.debug(f"Checking {len(external_files)} files")
+            external_files = self._external_files_for_check(**kwargs)
             progress.remove_task(task)
 
-            self._reset_check_counter()
+            self.number_of_local_files = 0
+            self.number_of_external_duplicates = 0
+            self.number_of_duplicates_out_of_sync = 0
 
             task = progress.add_task("Checking...", total=None)
             for f in local_files:
                 self.die_if_necessary()
-                self.number_of_local_files += 1
-                self.make_external_name(f)
-                local_vals = self._check_local(f)
-                if local_vals is None:
-                    continue
-
-                if self.external_name in external_files:
-                    log.info(f"{f.name} -> {self.external_name}")
-                    code = 1
-                    exists = True
-                    self.number_of_external_duplicates += 1
-                    try:
-                        external_vals = self.checker.check(
-                            self.external_name,
-                            connector=self.external_connector,
-                        )
-                    except OeleoTransferError as e:
-                        msg = (
-                            f"Checksum failed for {self.external_name}; "
-                            f"treating as out of sync ({e})"
-                        )
-                        self.reporter.report(msg)
-                        self.reporter.notify(msg, title="error")
-                        self.number_of_duplicates_out_of_sync += 1
-                        continue
-                    same = True
-                    for k in local_vals:
-                        if local_vals[k] != external_vals[k]:
-                            same = False
-                            self.number_of_duplicates_out_of_sync += 1
-                            code = 0
-                            break
-
-                    log.debug(f"in sync: {same}")
-
-                else:
-                    self.number_of_duplicates_out_of_sync += 1
-                    logging.debug(f"{f.name} -> {self.external_name}")
-                    exists = False
-                    code = 0
-
-                if update_db:
-                    log.debug("updating db")
-                    self.bookkeeper.register(
-                        f, key=self.db_key(f), external_name=str(self.external_name)
-                    )
-                    if self.bookkeeper.code < 2:
-                        if not force and not exists:
-                            code = self.bookkeeper.code
-                        size, mtime = self._stat(f)
-                        self.bookkeeper.update_record(
-                            self.external_name,
-                            code=code,
-                            size=size,
-                            mtime=mtime,
-                            hash_algorithm=self.hash_algorithm,
-                            **local_vals,
-                        )
+                self._check_file(f, external_files, update_db=update_db, force=force)
             progress.remove_task(task)
 
+        self._report_check_summary()
+        log.debug("<CHECK FINISHED>")
+
+    def _external_files_for_check(self, **kwargs) -> set:
+        # A set, since every local file does an `in` lookup against it
+        # (a list would make the check scale as local x external files):
+        try:
+            external_files = set(self.filter_external(**kwargs))
+        except OeleoConnectionError as e:
+            msg = f"Failed to list external files; aborting check ({e})"
+            self.reporter.report(msg)
+            self.reporter.notify(msg, title="error")
+            raise
+        log.debug(f"Checking {len(external_files)} files")
+        return external_files
+
+    def _check_file(self, f: Path, external_files: set, update_db: bool, force: bool):
+        """Compare one local file with the destination; record the result if asked."""
+        self.number_of_local_files += 1
+        dest = self.make_external_name(f)
+        local_vals = self._check_local(f)
+        if local_vals is None:
+            return
+
+        exists = dest in external_files
+        if exists:
+            log.info(f"{f.name} -> {dest}")
+            self.number_of_external_duplicates += 1
+            try:
+                external_vals = self.checker.check(
+                    dest, connector=self.external_connector
+                )
+            except OeleoTransferError as e:
+                msg = f"Checksum failed for {dest}; treating as out of sync ({e})"
+                self.reporter.report(msg)
+                self.reporter.notify(msg, title="error")
+                self.number_of_duplicates_out_of_sync += 1
+                return
+            in_sync = all(local_vals[k] == external_vals[k] for k in local_vals)
+            log.debug(f"in sync: {in_sync}")
+        else:
+            log.debug(f"{f.name} -> {dest} (not on the destination)")
+            in_sync = False
+
+        if not in_sync:
+            self.number_of_duplicates_out_of_sync += 1
+        if update_db:
+            self._record_check(f, dest, local_vals, in_sync, exists, force)
+
+    def _record_check(self, f, dest, local_vals, in_sync, exists, force):
+        """Write the outcome of comparing f with dest to the database."""
+        log.debug("updating db")
+        self.bookkeeper.register(f, key=self.db_key(f), external_name=str(dest))
+        if self.bookkeeper.code >= 2:  # locked or frozen records are left alone
+            return
+        code = 1 if in_sync else 0
+        if not force and not exists:
+            code = self.bookkeeper.code
+        size, mtime = self._stat(f)
+        self.bookkeeper.update_record(
+            dest,
+            code=code,
+            size=size,
+            mtime=mtime,
+            hash_algorithm=self.hash_algorithm,
+            **local_vals,
+        )
+
+    def _report_check_summary(self):
         self.reporter.report("REPORT (CHECK):")
         self.reporter.report(
             f"-Total number of local files:    {self.number_of_local_files}"
@@ -374,7 +352,8 @@ class Worker(WorkerBase):
         self.reporter.report(
             f"-Files out of sync:              {self.number_of_duplicates_out_of_sync}"
         )
-        log.debug("<CHECK FINISHED>")
+
+    # -------------------------------------------------------------------- run
 
     def _ensure_external_connection(self):
         """Probe the destination; report and re-raise if unreachable."""
@@ -384,78 +363,145 @@ class Worker(WorkerBase):
             msg = f"Destination connection lost; aborting run ({e})"
             self.reporter.report(msg)
             self.reporter.notify(msg, title="error")
-            self.status = ("state", "connection-lost")
+            self._set_state("connection-lost")
             raise
 
-    def run(self):
-        """Copy the files that needs to be copied and update the db.
+    def run(self) -> list[Path]:
+        """Copy the files that are new or changed, and update the db.
 
-        Remarks:
-            The method only iterates over the files that are registered in the
-            self.file_names attribute. This attribute is typically set by the filter_local
-            method.
+        Only the files in ``self.file_names`` are handled; set them with
+        ``filter_local`` or ``add_local`` first.
+
+        Returns:
+            The files that could not be copied (they are tried again next run).
+
+        Raises:
+            OeleoConnectionError: the destination is gone.
+            OeleoShutdown: the user asked oeleo to stop.
         """
-        use_threads = (
-            False  # To be implemented - but need to fix log rotation etc. first
-        )
-
         log.debug("<RUN>")
         self.die_if_necessary()
         self._ensure_external_connection()
-        self.status = ("state", "run")
-        self.status = ("local_exists", False)
+        self._set_state("run")
         self._claimed_external_names = {}
 
-        failed_files = []
-
-        for chunk in chunkify(self.file_names, n=20):
-            self.die_if_necessary()
-            if use_threads:
-                failed = self._process_chunk(chunk)
-            else:
-                failed = self._process_single_chunk(chunk)
-            failed_files.extend(failed)
-
-        if not self.status["local_exists"]:
+        if not self.file_names:
             self.reporter.report(
                 "No files to handle. Did you forget to run `worker.filter_local()`?"
             )
 
-        log.debug("<RUN FINISHED>")
-        self.status = ("state", "finished")
-
-    def _process_chunk(self, chunk):
         failed_files = []
-        futures = []
-        with ThreadPoolExecutor(max_workers=20) as executor:
-            for f in chunk:
-                self.status = ("local_exists", True)
-                futures.append(executor.submit(self._process_file, f))
-            for future in as_completed(futures):
-                try:
-                    failed_file = future.result()
-                    if failed_file:
-                        failed_files.append(failed_file)
-                except OeleoConnectionError:
-                    raise
-                except Exception as e:
-                    log.error(f"Error when processing file: {e}")
-        return failed_files
-
-    def _process_single_chunk(self, chunk):
-        failed_files = []
-        for f in chunk:
-            self.status = ("local_exists", True)
+        for f in self.file_names:
             try:
-                failed_file = self._process_file(f)
-                if failed_file:
-                    failed_files.append(failed_file)
-            except OeleoConnectionError:
+                ok = self._process_file(f)
+            except (OeleoConnectionError, OeleoShutdown):
                 raise
-            except Exception as e:
-                log.error(f"Error when processing file: {e}")
+            except Exception:
+                log.exception(f"Unexpected error when processing {f}")
+                ok = False
+            if not ok:
                 failed_files.append(f)
+
+        log.debug("<RUN FINISHED>")
+        self._set_state("finished")
         return failed_files
+
+    def _process_file(self, f: Path) -> bool:
+        """Copy one file if it is new or changed.
+
+        Returns:
+            False if the file should have been copied but was not.
+        """
+        self.die_if_necessary()
+        dest = self.make_external_name(f)
+        key = self.db_key(f)
+        if not self._claim_external_name(key, dest):
+            return False
+
+        try:
+            size, mtime = self._stat(f)
+        except OSError as e:
+            log.error(f"Cannot read {f}: {e}")
+            return False
+
+        if self.min_file_age and time.time() - mtime < self.min_file_age:
+            log.debug(f"{key} changed less than {self.min_file_age} s ago; next run")
+            self.reporter.report("~", same_line=True)
+            return True
+
+        self.bookkeeper.register(f, key=key, external_name=str(dest))
+
+        if self._unchanged_by_stat(size, mtime):
+            log.debug(f"{key}: size and mtime unchanged; not hashing")
+            self.reporter.report(".", same_line=True)
+            return True
+
+        checks = self._checksum(f)
+        if checks is None:
+            return False
+
+        if self._upgrade_legacy_checksum(f, dest, checks, size, mtime):
+            self.reporter.report(".", same_line=True)
+            return True
+
+        if not self.bookkeeper.is_changed(**checks):
+            log.debug(f"{key} == {dest}")
+            self.bookkeeper.update_stat(size, mtime)
+            self.reporter.report(".", same_line=True)
+            return True
+
+        log.debug(f"{key} -> {dest}")
+        if not self._copy(f, dest, key, checks):
+            self.reporter.report("!", same_line=True)
+            log.debug(f"{key} -> {dest} FAILED COPY!")
+            # File-level failure: abort the whole run only if the destination is gone.
+            self._ensure_external_connection()
+            return False
+
+        self.bookkeeper.update_record(
+            dest,
+            size=size,
+            mtime=mtime,
+            hash_algorithm=self.hash_algorithm,
+            **checks,
+        )
+        self._log_transfer(f, key, dest, checks, size, verified=self.verify)
+        self.reporter.report("o", same_line=True)
+        log.debug(f"{key} -> {dest} copied")
+        return True
+
+    def _checksum(self, f: Path) -> dict | None:
+        """Checksum a local file; None (after reporting why) if that fails."""
+        try:
+            return self.checker.check(f)
+        except OeleoTransferError as e:
+            msg = f"Checksum failed for {f}: {e}"
+            log.error(msg)
+            self.reporter.notify(msg, title="error")
+        except Exception:
+            log.exception(f"Unexpected error when checking {f}")
+        return None
+
+    def _copy(self, f: Path, dest, key: str, checks: dict) -> bool:
+        """Copy f to dest, retrying once after a reconnect, and verify if asked."""
+        if self.reconnect:
+            self.external_connector.reconnect()
+        success = self.external_connector.move_func(f, dest)
+
+        if not success:
+            log.debug("failed - so trying one more time after reconnecting...")
+            self.external_connector.reconnect()
+            success = self.external_connector.move_func(f, dest)
+
+        if success and self.verify and not self._verify_destination(dest, checks):
+            self.reporter.notify(
+                f"Copy of {key} could not be verified; will retry next run",
+                title="error",
+            )
+            return False
+        return bool(success)
+
+    # ---------------------------------------------------------------- helpers
 
     @property
     def hash_algorithm(self) -> str:
@@ -471,9 +517,9 @@ class Worker(WorkerBase):
         st = Path(f).stat()
         return st.st_size, st.st_mtime
 
-    def _claim_external_name(self, key: str) -> bool:
+    def _claim_external_name(self, key: str, dest) -> bool:
         """Refuse to let two source files overwrite the same destination file (L5)."""
-        name = str(self.external_name)
+        name = str(dest)
         owner = self._claimed_external_names.setdefault(name, key)
         if owner == key:
             return True
@@ -501,7 +547,7 @@ class Worker(WorkerBase):
             and getattr(record, "mtime", None) == mtime
         )
 
-    def _upgrade_legacy_checksum(self, f, checks, size, mtime) -> bool:
+    def _upgrade_legacy_checksum(self, f, dest, checks, size, mtime) -> bool:
         """Accept a record hashed with an older algorithm (e.g. MD5) if it still matches.
 
         Returns True when the file is unchanged; the record is then rewritten
@@ -511,7 +557,8 @@ class Worker(WorkerBase):
         old_checksum = getattr(record, "checksum", None)
         old_algorithm = getattr(record, "hash_algorithm", None) or "md5"
         if (
-            getattr(record, "code", None) != 1
+            record is None
+            or getattr(record, "code", None) != 1
             or not isinstance(old_checksum, str)
             or not isinstance(old_algorithm, str)
             or old_algorithm == self.hash_algorithm
@@ -519,9 +566,11 @@ class Worker(WorkerBase):
             return False
         if calculate_checksum(f, old_algorithm) != old_checksum:
             return False
-        log.debug(f"{f}: unchanged; upgrading checksum {old_algorithm} -> {self.hash_algorithm}")
+        log.debug(
+            f"{f}: unchanged; upgrading checksum {old_algorithm} -> {self.hash_algorithm}"
+        )
         self.bookkeeper.update_record(
-            record.external_name or self.external_name,
+            record.external_name or dest,
             code=1,
             size=size,
             mtime=mtime,
@@ -530,31 +579,29 @@ class Worker(WorkerBase):
         )
         return True
 
-    def _verify_destination(self, checks) -> bool:
+    def _verify_destination(self, dest, checks) -> bool:
         """Checksum the copy on the destination and compare with the source (L7)."""
         try:
-            remote = self.checker.check(
-                self.external_name, connector=self.external_connector
-            )
+            remote = self.checker.check(dest, connector=self.external_connector)
         except Exception as e:
-            log.error(f"Could not verify {self.external_name}: {e}")
+            log.error(f"Could not verify {dest}: {e}")
             return False
         same = all(remote.get(k) == v for k, v in checks.items())
         if not same:
             log.error(
-                f"Verification failed for {self.external_name}: "
+                f"Verification failed for {dest}: "
                 f"source {checks} != destination {remote}"
             )
         return same
 
-    def _log_transfer(self, f, key, checks, size, verified):
+    def _log_transfer(self, f, key, dest, checks, size, verified):
         if self.transfer_log is None:
             return
         try:
             self.transfer_log.append(
                 source=str(f),
                 key=key,
-                destination=str(self.external_name),
+                destination=str(dest),
                 algorithm=self.hash_algorithm,
                 checksum=checks.get("checksum"),
                 size=size,
@@ -566,139 +613,18 @@ class Worker(WorkerBase):
             log.error(msg)
             self.reporter.notify(msg, title="error")
 
-    def _process_file(self, f):
-        """Process a single file."""
-        del self.status
-        self.die_if_necessary()
-        self.make_external_name(f)
-        key = self.db_key(f)
-        if not self._claim_external_name(key):
-            return f
-
-        try:
-            size, mtime = self._stat(f)
-        except OSError as e:
-            log.error(f"Cannot read {f}: {e}")
-            return f
-
-        if self.min_file_age and time.time() - mtime < self.min_file_age:
-            log.debug(f"{key} changed less than {self.min_file_age} s ago; next run")
-            self.reporter.report("~", same_line=True)
-            return
-
-        self.bookkeeper.register(f, key=key, external_name=str(self.external_name))
-
-        if self._unchanged_by_stat(size, mtime):
-            log.debug(f"{key}: size and mtime unchanged; not hashing")
-            self.reporter.report(".", same_line=True)
-            return
-
-        try:
-            checks = self.checker.check(f)
-        except OeleoTransferError as e:
-            msg = f"Checksum failed for {f}: {e}"
-            log.error(msg)
-            self.reporter.notify(msg, title="error")
-            return f
-        except Exception as e:
-            log.error(f"Error when checking {f}: {e}")
-            return f
-
-        if self._upgrade_legacy_checksum(f, checks, size, mtime):
-            self.reporter.report(".", same_line=True)
-            return
-
-        if not self.bookkeeper.is_changed(**checks):
-            log.debug(f"{key} == {self.external_name}")
-            self.bookkeeper.update_stat(size, mtime)
-            self.reporter.report(".", same_line=True)
-            return
-
-        log.debug(f"{key} -> {self.external_name}")
-
-        self.status = ("changed", True)
-
-        if self.reconnect:
-            self.external_connector.reconnect()
-        success = self.external_connector.move_func(f, self.external_name)
-
-        if not success:
-            log.debug("failed - so trying one more time after reconnecting...")
-            self.external_connector.reconnect()
-            success = self.external_connector.move_func(f, self.external_name)
-
-        if success and self.verify:
-            success = self._verify_destination(checks)
-            if not success:
-                self.reporter.notify(
-                    f"Copy of {key} could not be verified; will retry next run",
-                    title="error",
-                )
-
-        if success:
-            self.status = ("moved", True)
-            self.bookkeeper.update_record(
-                self.external_name,
-                size=size,
-                mtime=mtime,
-                hash_algorithm=self.hash_algorithm,
-                **checks,
-            )
-            self._log_transfer(f, key, checks, size, verified=self.verify)
-            self.reporter.report("o", same_line=True)
-            log.debug(f"{key} -> {self.external_name} copied")
-            return
-
-        self.reporter.report("!", same_line=True)
-        log.debug(f"{key} -> {self.external_name} FAILED COPY!")
-        # File-level failure: abort the whole run only if the destination is gone.
-        self._ensure_external_connection()
-        return f
-
-    def _default_external_name_generator(self, f):
-        log.debug(f"{self.subdirs=} {self.external_subdirs=}")
-
+    def _default_external_name_generator(self, f: Path) -> Path:
         if self.subdirs and self.external_subdirs:
-            ext_name = self.external_connector.directory / f.relative_to(
+            return self.external_connector.directory / f.relative_to(
                 self.local_connector.directory
             )
-        else:
-            ext_name = self.external_connector.directory / f.name
-        return ext_name
+        return self.external_connector.directory / f.name
 
-    def make_external_name(self, f):
+    def make_external_name(self, f: Path) -> Path:
+        """Return the destination path for the local file f."""
         if self.external_name_generator is not None:
-            name = self.external_name_generator(self.external_connector, f)
-        else:
-            name = self._default_external_name_generator(f)
-        self.external_name = name
-        self.status = ("name", f.name)
-        self.status = ("external_name", str(self.external_name))
-
-    @property
-    def status(self):
-        return self._status
-
-    @status.setter
-    def status(self, pair: tuple):
-        key, value = pair
-        self._status[key] = value
-        if key == "state":
-            self.reporter.status(value)
-
-    @status.deleter
-    def status(self):
-        for k in self._status:
-            if k != "state" and k != "local_exists":  # protected members
-                self._status[k] = None
-
-    @property
-    def external_name(self):
-        return self._external_name
-
-    @external_name.setter
-    def external_name(self, name):
-        self._external_name = name
+            return self.external_name_generator(self.external_connector, f)
+        return self._default_external_name_generator(f)
 
     def close(self):
         self.reporter.report("<CLOSE WORKER>")
@@ -706,8 +632,7 @@ class Worker(WorkerBase):
         self.reporter.close()
 
     def die_if_necessary(self):
-        should_die = self.reporter.should_die()
-        if should_die:
+        if self.reporter.should_die():
             self.reporter.report("You told me to die! Dying...")
             self.close()
             raise OeleoShutdown("Shutdown requested")
@@ -752,13 +677,13 @@ def simple_worker(
     reporter=None,
     include_subdirs=False,
     external_subdirs=False,
-    reconnect: Union[bool, None] = None,
-    hash_algorithm: str = None,
-    verify: Union[bool, None] = None,
-    quick_check: Union[bool, None] = None,
-    min_file_age: Union[float, None] = None,
-    transfer_log: Union[str, Path, None] = None,
-    copy_tool: Union[str, None] = None,
+    reconnect: bool | None = None,
+    hash_algorithm: str | None = None,
+    verify: bool | None = None,
+    quick_check: bool | None = None,
+    min_file_age: float | None = None,
+    transfer_log: str | Path | None = None,
+    copy_tool: str | None = None,
 ):
     """Create a Worker for copying files locally.
 
@@ -815,29 +740,31 @@ def simple_worker(
         reconnect=resolve_reconnect(reconnect),
         subdirs=include_subdirs,
         external_subdirs=external_subdirs,
-        **_common_options(hash_algorithm, verify, quick_check, min_file_age, transfer_log),
+        **_common_options(
+            hash_algorithm, verify, quick_check, min_file_age, transfer_log
+        ),
     )
     return worker
 
 
 def ssh_worker(
-    base_directory_from: Union[str, None, Path] = None,
-    base_directory_to: Union[str, None, Path] = None,
-    db_name: Union[str, None] = None,
-    extension: str = None,
+    base_directory_from: str | None | Path = None,
+    base_directory_to: str | None | Path = None,
+    db_name: str | None = None,
+    extension: str | None = None,
     use_password: bool = False,
     dry_run: bool = False,
-    reporter: ReporterBase = None,
+    reporter: ReporterBase | None = None,
     is_posix: bool = True,
     include_subdirs: bool = False,
     external_subdirs: bool = False,
-    reconnect: Union[bool, None] = None,
-    hash_algorithm: str = None,
-    verify: Union[bool, None] = None,
-    quick_check: Union[bool, None] = None,
-    min_file_age: Union[float, None] = None,
-    transfer_log: Union[str, Path, None] = None,
-    copy_tool: Union[str, None] = None,
+    reconnect: bool | None = None,
+    hash_algorithm: str | None = None,
+    verify: bool | None = None,
+    quick_check: bool | None = None,
+    min_file_age: float | None = None,
+    transfer_log: str | Path | None = None,
+    copy_tool: str | None = None,
 ):
     """Create a Worker with SSHConnector.
 
@@ -893,29 +820,31 @@ def ssh_worker(
         reconnect=resolve_reconnect(reconnect),
         subdirs=include_subdirs,
         external_subdirs=external_subdirs,
-        **_common_options(hash_algorithm, verify, quick_check, min_file_age, transfer_log),
+        **_common_options(
+            hash_algorithm, verify, quick_check, min_file_age, transfer_log
+        ),
     )
     return worker
 
 
 def sharepoint_worker(
-    base_directory_from: Union[Path, None] = None,
-    url: Union[str, None] = None,
-    sitename: Union[str, None] = None,
-    doc_library_to: Union[str, None] = None,
-    db_name: Union[str, None] = None,
-    extension: str = None,
-    reporter: ReporterBase = None,
+    base_directory_from: Path | str | None = None,
+    url: str | None = None,
+    sitename: str | None = None,
+    doc_library_to: str | None = None,
+    db_name: str | None = None,
+    extension: str | None = None,
+    reporter: ReporterBase | None = None,
     dry_run: bool = False,
-    reconnect: Union[bool, None] = None,
+    reconnect: bool | None = None,
     include_subdirs: bool = False,
     external_subdirs: bool = False,
-    hash_algorithm: str = None,
-    verify: Union[bool, None] = None,
-    quick_check: Union[bool, None] = None,
-    min_file_age: Union[float, None] = None,
-    transfer_log: Union[str, Path, None] = None,
-    copy_tool: Union[str, None] = None,  # accepted for symmetry; Graph uploads only
+    hash_algorithm: str | None = None,
+    verify: bool | None = None,
+    quick_check: bool | None = None,
+    min_file_age: float | None = None,
+    transfer_log: str | Path | None = None,
+    copy_tool: str | None = None,  # accepted for symmetry; Graph uploads only
 ):
     """Create a Worker with SharePointConnector (Microsoft Graph, modern auth).
 
@@ -962,7 +891,9 @@ def sharepoint_worker(
     reporter = reporter or Reporter()
     log.debug("<SharePoint Worker created>")
     log.debug(f"from: {local_connector.directory}")
-    log.debug(f"to  : {external_connector.url} {external_connector.library}/{external_connector.directory}")
+    log.debug(
+        f"to  : {external_connector.url} {external_connector.library}/{external_connector.directory}"
+    )
 
     worker = Worker(
         local_connector=local_connector,
@@ -974,7 +905,9 @@ def sharepoint_worker(
         reconnect=resolve_reconnect(reconnect),
         subdirs=include_subdirs,
         external_subdirs=external_subdirs,
-        **_common_options(hash_algorithm, verify, quick_check, min_file_age, transfer_log),
+        **_common_options(
+            hash_algorithm, verify, quick_check, min_file_age, transfer_log
+        ),
     )
     return worker
 

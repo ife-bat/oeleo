@@ -10,9 +10,9 @@
 - **Package manager:** **`uv`** (`uv.lock` present). Prefer `uv run` / `uv sync` — do **not** assume Poetry for day-to-day work (`noxfile.py` still mentions Poetry; treat that as legacy).
 - **Build backend:** hatchling.
 - **Core deps:** peewee, python-dotenv, rich, Fabric, msal, requests; optional `watchdog` (`[watch]`) and `pystray` + `watchdog` (`[all]`).
-- **App packaging:** PyInstaller (`oeleo_runner.spec`, `app/oa.pyw`), `auto-py-to-exe` as a dev helper.
+- **App packaging:** PyInstaller (`oeleo_runner.spec`, `examples/legacy_tray_app/oa.pyw`, legacy), `auto-py-to-exe` as a dev helper.
 - **External services:** SSH servers (Fabric/paramiko); Microsoft SharePoint (Microsoft Graph + MSAL, `oeleo/sharepoint.py`); optional local `rsync`/`robocopy` (`oeleo/tools.py`); local Docker OpenSSH for integration tests.
-- **Quality tools (dev):** pytest, black, isort, nox (legacy pack session). No mypy/ruff configured yet.
+- **Quality tools (dev):** pytest, pytest-cov, ruff (lint + format, replaces black/isort), mypy; all run in CI (`lint` job in `.github/workflows/tests.yml`). nox (legacy pack session).
 
 ## How to run / test
 
@@ -61,8 +61,8 @@ Config is via **environment variables** / `.env` (see `.env_example` and README)
 | `oeleo/sharepoint.py` | Graph SharePoint connector |
 | `oeleo/transferlog.py` | Hash-chained transfer log |
 | `oeleo/watchers.py` | Optional watchdog trigger for the scheduler |
-| `oeleo/main.py` | Example / scratch runners (not the shipped app) |
-| `app/oa.pyw` | Windows scheduled / tray app |
+| `examples/scripted_workers.py` | Example scripts showing the worker factories (not shipped in the package) |
+| `examples/legacy_tray_app/oa.pyw` | Legacy Windows tray app, superseded by `packages/oeleo-app` + `installer/` |
 | `oeleo_runner.spec` | PyInstaller one-file windowed build |
 | `install_task.ps1` | Register Windows scheduled task for `dist\oeleo_runner.exe` |
 | `tests/` | pytest unit + SSH integration |

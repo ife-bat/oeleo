@@ -13,9 +13,10 @@ uv run pytest -m "not ssh"
 # SSH integration tests (needs a local SSH server — see tests/README.md)
 uv run pytest -m ssh
 
-# Format (black + isort; not enforced in CI)
-uv run black oeleo tests app
-uv run isort oeleo tests app
+# Lint, format and type check (all three run in CI)
+uv run ruff check --fix oeleo packages/oeleo-app/src tests packages/oeleo-app/tests
+uv run ruff format oeleo packages/oeleo-app/src tests packages/oeleo-app/tests
+uv run mypy oeleo packages/oeleo-app/src
 
 # Bump version in pyproject.toml (e.g. 0.7.0 → 0.7.1)
 uv version --bump patch

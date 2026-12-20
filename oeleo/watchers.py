@@ -9,8 +9,8 @@ that is being written is not copied after every write.
 import logging
 import threading
 import time
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, Optional, Union
 
 log = logging.getLogger("oeleo")
 
@@ -20,9 +20,9 @@ class ChangeWatcher:
 
     def __init__(
         self,
-        directory: Union[str, Path],
+        directory: str | Path,
         recursive: bool = False,
-        extensions: Union[str, Iterable[str], None] = None,
+        extensions: str | Iterable[str] | None = None,
     ):
         from watchdog.events import FileSystemEventHandler
         from watchdog.observers import Observer
@@ -31,7 +31,7 @@ class ChangeWatcher:
             extensions = [extensions]
         self.extensions = tuple(extensions) if extensions else None
         self._lock = threading.Lock()
-        self._last_event: Optional[float] = None
+        self._last_event: float | None = None
 
         watcher = self
 
@@ -69,9 +69,7 @@ class ChangeWatcher:
             return True
 
 
-def make_watcher(
-    directory, recursive=False, extensions=None
-) -> Optional[ChangeWatcher]:
+def make_watcher(directory, recursive=False, extensions=None) -> ChangeWatcher | None:
     """Return a started ChangeWatcher, or None (with a warning) if watchdog is missing."""
     try:
         watcher = ChangeWatcher(directory, recursive=recursive, extensions=extensions)

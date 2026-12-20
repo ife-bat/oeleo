@@ -1,9 +1,10 @@
 """NiceGUI page: transfer status, settings, and a "Run now" button."""
 
 import hmac
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any
 
 from nicegui import run, ui
 
@@ -13,7 +14,7 @@ REFRESH_SECONDS = 10
 
 
 def build_root(
-    cfg_path: Path, token: Optional[str] = None, run_task: Optional[str] = None
+    cfg_path: Path, token: str | None = None, run_task: str | None = None
 ) -> Callable[[], None]:
     """Return the root page function for ``ui.run`` (one call per browser tab).
 
@@ -50,7 +51,7 @@ def build_root(
     return root
 
 
-def _status_panel(cfg_path: Path, run_task: Optional[str] = None) -> None:
+def _status_panel(cfg_path: Path, run_task: str | None = None) -> None:
     @ui.refreshable
     def content() -> None:
         settings = status.load_settings(cfg_path)
@@ -165,6 +166,7 @@ def _settings_panel(cfg_path: Path) -> None:
     target_select = None
     for field in status.FIELDS:
         value = current.get(f"{field.section}.{field.key}")
+        element: Any
         if field.kind == "choice":
             element = ui.select(
                 list(field.choices), label=field.label, value=value or field.choices[0]
@@ -175,7 +177,9 @@ def _settings_panel(cfg_path: Path) -> None:
                 field.label, value=True if value is None else bool(value)
             )
         elif field.kind == "number":
-            element = ui.number(field.label, value=value)
+            element = ui.number(
+                field.label, value=None if value is None else float(str(value))
+            )
         else:
             element = ui.input(field.label, value="" if value is None else str(value))
         if field.help:

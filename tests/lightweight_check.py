@@ -53,9 +53,9 @@ def check_optional_not_installed():
     import importlib.util
 
     installed = [name for name in OPTIONAL if importlib.util.find_spec(name)]
-    assert (
-        not installed
-    ), f"Run this check in an environment without extras; found: {installed}"
+    assert not installed, (
+        f"Run this check in an environment without extras; found: {installed}"
+    )
 
 
 def check_imports():

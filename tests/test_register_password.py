@@ -14,7 +14,9 @@ def test_register_password_sets_provided_pwd(monkeypatch):
 
 def test_register_password_prompts_when_none(monkeypatch):
     monkeypatch.delenv("OELEO_PASSWORD", raising=False)
-    with patch("oeleo.connectors.getpass.getpass", return_value="from-prompt") as mock_getpass:
+    with patch(
+        "oeleo.connectors.getpass.getpass", return_value="from-prompt"
+    ) as mock_getpass:
         register_password(None)
     mock_getpass.assert_called_once_with(prompt="Password: ")
     assert os.environ["OELEO_PASSWORD"] == "from-prompt"

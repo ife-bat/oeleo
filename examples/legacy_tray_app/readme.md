@@ -32,7 +32,7 @@ You can load it in the through the Settings menu in the tool.
 
 ### Installing using pyinstaller
 
-You need the full path to the oeleo.ico file. This is located in the app directory.
+You need the full path to the oeleo.ico file. It is in the `installer` folder of the repository.
 You can run pyinstaller through auto-py-to-exe after all the settings are inserted (for example by loading config.json).
 
 The pyinstaller command should be something like this:

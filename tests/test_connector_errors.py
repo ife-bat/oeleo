@@ -147,8 +147,7 @@ def test_check_continues_after_external_checksum_transfer_error(tmp_path):
     f = tmp_path / "from" / "a.xyz"
     f.write_text("data")
     worker.file_names = [f]
-    worker.make_external_name = MagicMock()
-    worker.external_name = Path("a.xyz")
+    worker.make_external_name = MagicMock(return_value=Path("a.xyz"))
     external.base_filter_sub_method.return_value = [Path("a.xyz")]
     checker.check.side_effect = [
         {"checksum": "local"},
@@ -170,5 +169,5 @@ def test_process_file_notifies_on_checksum_transfer_error(tmp_path):
 
     result = worker._process_file(f)
 
-    assert result == f
+    assert result is False
     reporter.notify.assert_called()

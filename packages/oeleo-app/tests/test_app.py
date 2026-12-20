@@ -2,10 +2,10 @@ import json
 import os
 
 import pytest
+from oeleo_app import status
 
 from oeleo import config as oeleo_config
 from oeleo.workers import simple_worker
-from oeleo_app import status
 
 
 @pytest.fixture
@@ -97,7 +97,6 @@ def test_transfer_log_tail_skips_bad_lines(tmp_path):
 
 async def test_page_shows_status_and_saves_settings(setup, tmp_path):
     from nicegui.testing.user_simulation import user_simulation
-
     from oeleo_app.ui import build_root
 
     cfg, src, dst = setup
@@ -124,7 +123,6 @@ async def test_page_shows_status_and_saves_settings(setup, tmp_path):
 
 async def test_page_needs_token_when_set(setup):
     from nicegui.testing.user_simulation import user_simulation
-
     from oeleo_app.ui import build_root
 
     cfg, _, _ = setup
@@ -140,7 +138,6 @@ async def test_page_needs_token_when_set(setup):
 
 async def test_save_without_permission_explains_why(setup, monkeypatch):
     from nicegui.testing.user_simulation import user_simulation
-
     from oeleo_app.ui import build_root
 
     cfg, _, _ = setup
@@ -166,7 +163,6 @@ def test_refuses_to_run_elevated(monkeypatch, capsys):
 
 async def test_run_now_starts_task_when_configured(setup, monkeypatch):
     from nicegui.testing.user_simulation import user_simulation
-
     from oeleo_app.ui import build_root
 
     cfg, _, _ = setup

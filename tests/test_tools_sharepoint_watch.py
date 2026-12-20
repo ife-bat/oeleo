@@ -142,6 +142,7 @@ def test_ssh_falls_back_to_sftp(ssh_env, monkeypatch, kwargs, local_ok, login_ok
 
 def test_token_cache_is_written_owner_only(tmp_path):
     import stat
+
     from oeleo.sharepoint import GraphAuth
 
     auth = GraphAuth.__new__(GraphAuth)
@@ -315,7 +316,7 @@ def test_sharepoint_requires_app_ids(monkeypatch):
     from oeleo.errors import OeleoConnectionError
 
     with pytest.raises(OeleoConnectionError, match="CLIENT_ID"):
-        con.auth
+        _ = con.auth
 
 
 # ------------------------------------------------------------ watching

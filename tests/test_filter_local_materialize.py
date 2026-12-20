@@ -5,7 +5,9 @@ from unittest.mock import MagicMock, patch
 from oeleo.workers import simple_worker
 
 
-def test_filter_local_materializes_generator(db_tmp_path, local_tmp_path, external_tmp_path):
+def test_filter_local_materializes_generator(
+    db_tmp_path, local_tmp_path, external_tmp_path
+):
     worker = simple_worker(
         db_name=db_tmp_path,
         base_directory_from=local_tmp_path,
@@ -44,12 +46,11 @@ def test_double_run_after_one_filter_local(
 
     processed = []
 
-    def track_chunk(chunk):
-        processed.extend(chunk)
-        worker.status = ("local_exists", True)
-        return []
+    def track_file(f):
+        processed.append(f)
+        return True
 
-    with patch.object(worker, "_process_single_chunk", side_effect=track_chunk):
+    with patch.object(worker, "_process_file", side_effect=track_file):
         worker.run()
 
     assert processed == names

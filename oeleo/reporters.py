@@ -1,31 +1,29 @@
-from contextlib import contextmanager
-from datetime import datetime
 import logging
 import os
-from typing import Protocol, Any
-import time
-from math import ceil
-import warnings
-import sys
 import subprocess
+import sys
+import time
+from contextlib import contextmanager
+from datetime import datetime
 from threading import Thread
+from typing import Any, Protocol
 
 try:
-    from PIL import Image, ImageDraw
     import pystray
+    from PIL import Image, ImageDraw
 except ImportError:
     Image = None
     ImageDraw = None
     pystray = None
 
 try:
-    from rich.progress import TextColumn, SpinnerColumn
     from rich.progress import Progress as RichProgress
+    from rich.progress import SpinnerColumn, TextColumn
 except ImportError:  # rich is optional: progress display is then skipped
-    TextColumn = SpinnerColumn = RichProgress = None
+    TextColumn = SpinnerColumn = RichProgress = None  # type: ignore[misc,assignment]
 
-from oeleo.utils import start_logger, get_log_path
 from oeleo.console import simple_console
+from oeleo.utils import get_log_path
 
 # used for same_line reporting in Reporter.report
 NOT_LOGGED = ["\n", "\r", "\r\n", "", " ", " .", ".", "-", "o", "v", "!"]
@@ -60,26 +58,19 @@ def create_icon(width, height, color1, color2):
 class NullProgress:
     """A progress tracker that does nothing at all."""
 
-    def __init__(self, *args, **kwargs):
-        ...
+    def __init__(self, *args, **kwargs): ...
 
-    def __enter__(self):
-        ...
+    def __enter__(self): ...
 
-    def __exit__(self, *args, **kwargs):
-        ...
+    def __exit__(self, *args, **kwargs): ...
 
-    def update(self, *args, **kwargs):
-        ...
+    def update(self, *args, **kwargs): ...
 
-    def close(self, *args, **kwargs):
-        ...
+    def close(self, *args, **kwargs): ...
 
-    def add_task(self, *args, **kwargs):
-        ...
+    def add_task(self, *args, **kwargs): ...
 
-    def remove_task(self, *args, **kwargs):
-        ...
+    def remove_task(self, *args, **kwargs): ...
 
 
 class ReporterBase(Protocol):
@@ -89,37 +80,40 @@ class ReporterBase(Protocol):
     into the workers reporter and both modify the output or send additional output to the user.
     """
 
-    layout = None
-    lines: list = None
+    layout: Any = None
+    lines: list | None = None
 
     Progress: Any = NullProgress
 
-    def report(self, status, events=None, same_line=False, replace_line=False):
-        ...
+    def report(self, status, events=None, same_line=False, replace_line=False): ...
 
-    def status(self, status: str):
-        ...
+    def status(self, status: str): ...
 
-    def clear(self):
-        ...
+    def clear(self): ...
 
-    def close(self):
-        ...
+    def close(self): ...
+
+    # Set by request_force_run (tray menu, status page), read by the scheduler.
+    _force_run_requested: bool = False
 
     def should_die(self) -> bool:
-        ...
+        """True when the user asked oeleo to stop (only the tray reporter can)."""
+        return False
 
     def request_force_run(self):
-        ...
+        self._force_run_requested = True
 
     def consume_force_run(self) -> bool:
-        ...
+        if self._force_run_requested:
+            self._force_run_requested = False
+            return True
+        return False
 
-    def notify(self, status: str, title: str = None):
+    def notify(self, status: str, title: str | None = None):
         pass
 
     def update_metadata(
-        self, last_run_at: datetime = None, next_run_at: datetime = None
+        self, last_run_at: datetime | None = None, next_run_at: datetime | None = None
     ):
         pass
 
@@ -128,18 +122,12 @@ class ReporterBase(Protocol):
         if self.Progress is None:
             yield NullProgress()
             return
-        p = self.Progress(*args, **kwargs)
-        try:
+        with self.Progress(*args, **kwargs) as p:
             yield p
-        finally:
-            p.__exit__(None, None, None)
 
 
 class LogReporter(ReporterBase):
     """Minimal reporter that only writes to the log."""
-
-    def __init__(self):
-        self._force_run_requested = False
 
     @staticmethod
     def report(status, *args, **kwargs):
@@ -154,25 +142,16 @@ class LogReporter(ReporterBase):
     def status(self, status: str):
         log.debug(f"STATUS: {status}")
 
-    def notify(self, status: str, title: str = None):
+    def notify(self, status: str, title: str | None = None):
         log.debug(f"NOTIFICATION: {status}")
 
     def close(self):
         pass
 
     def update_metadata(
-        self, last_run_at: datetime = None, next_run_at: datetime = None
+        self, last_run_at: datetime | None = None, next_run_at: datetime | None = None
     ):
         pass
-
-    def request_force_run(self):
-        self._force_run_requested = True
-
-    def consume_force_run(self) -> bool:
-        if self._force_run_requested:
-            self._force_run_requested = False
-            return True
-        return False
 
 
 class LogAndTrayReporter(ReporterBase):
@@ -185,7 +164,6 @@ class LogAndTrayReporter(ReporterBase):
         self.next_run_at = None
         self.icon_state = False
         self.icon_image = None
-        self.icon_state = False
         self.icon = None
         self.icon_thread = None
         self.icon_update_thread = None
@@ -214,7 +192,7 @@ class LogAndTrayReporter(ReporterBase):
                 subprocess.run(["open", str(log_path)], check=False)
             else:
                 subprocess.run(["xdg-open", str(log_path)], check=False)
-        except Exception as exc:
+        except OSError as exc:
             log.error(f"Failed to open log file: {exc}")
             self.notify("Failed to open log file", title="oeleo")
 
@@ -250,7 +228,7 @@ class LogAndTrayReporter(ReporterBase):
         pass
 
     def create_tray_icon(self, name="oeleo"):
-        logging.debug("Creating tray icon")
+        log.debug("Creating tray icon")
         if pystray is None:
             self.icon = None
             return
@@ -352,21 +330,12 @@ class LogAndTrayReporter(ReporterBase):
         return self.kill_me
 
     def update_metadata(
-        self, last_run_at: datetime = None, next_run_at: datetime = None
+        self, last_run_at: datetime | None = None, next_run_at: datetime | None = None
     ):
         if last_run_at is not None:
             self.last_run_at = last_run_at
         if next_run_at is not None:
             self.next_run_at = next_run_at
-
-    def request_force_run(self):
-        self._force_run_requested = True
-
-    def consume_force_run(self) -> bool:
-        if self._force_run_requested:
-            self._force_run_requested = False
-            return True
-        return False
 
 
 class Reporter(ReporterBase):
@@ -375,9 +344,6 @@ class Reporter(ReporterBase):
     layout = None
 
     Progress = RichProgress  # None when rich is not installed
-
-    def __init__(self):
-        self._force_run_requested = False
 
     @staticmethod
     def report(status, same_line=False, **kwargs):
@@ -399,17 +365,12 @@ class Reporter(ReporterBase):
         if self.Progress is None:
             yield NullProgress()
             return
-        p = self.Progress(
+        with self.Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
             transient=True,
-        )
-        try:
+        ) as p:
             yield p
-        except Exception as e:
-            print("*")
-        finally:
-            p.__exit__(None, None, None)
 
     def close(self):
         pass
@@ -417,66 +378,10 @@ class Reporter(ReporterBase):
     def status(self, status: str):
         pass
 
-    def notify(self, status: str, title: str = None):
+    def notify(self, status: str, title: str | None = None):
         pass
 
     def update_metadata(
-        self, last_run_at: datetime = None, next_run_at: datetime = None
+        self, last_run_at: datetime | None = None, next_run_at: datetime | None = None
     ):
         pass
-
-    def request_force_run(self):
-        self._force_run_requested = True
-
-    def consume_force_run(self) -> bool:
-        if self._force_run_requested:
-            self._force_run_requested = False
-            return True
-        return False
-
-
-def check_reporter():
-    reporter = Reporter()
-    reporter.report("test")
-    reporter.report("test2")
-    reporter.report("-> test2", same_line=True)
-    reporter.report("test3", same_line=False)
-    reporter.status("run")
-    reporter.notify("oeleo started")
-    reporter.report("check")
-    with reporter.progress() as progress:
-        task = progress.add_task("task", total=None)
-        for i in range(20):
-            time.sleep(0.1)
-        progress.remove_task(task)
-
-
-def check_log_and_tray_reporter():
-    reporter = LogAndTrayReporter()
-    reporter.report("test")
-    reporter.report("test2", same_line=True)
-    reporter.report("test3", same_line=True)
-    time.sleep(1)
-    reporter.status("run")
-    reporter.notify("oeleo started")
-    time.sleep(1)
-    reporter.status("check")
-    time.sleep(2)
-    reporter.status("run")
-    time.sleep(2)
-    reporter.status("none")
-
-    while reporter.kill_me is False:
-        print(".", end="")
-        time.sleep(0.5)
-
-    reporter.close(silent=False)
-
-
-def main():
-    check_reporter()
-    # check_log_and_tray_reporter()
-
-
-if __name__ == "__main__":
-    main()

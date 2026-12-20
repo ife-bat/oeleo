@@ -60,9 +60,7 @@ def test_dump_bookkeeper_code_filter_and_output_path(tmp_path):
     bookkeeper = _seed_db(db_path)
     out = tmp_path / "locked.json"
 
-    text = dump_bookkeeper(
-        bookkeeper, code=2, output_format="json", output=out
-    )
+    text = dump_bookkeeper(bookkeeper, code=2, output_format="json", output=out)
     data = json.loads(text)
     assert len(data) == 1
     assert data[0]["local_name"] == "c.xyz"

@@ -7,8 +7,6 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
-
 from oeleo.connectors import LocalConnector
 from oeleo.filters import additional_filtering
 from oeleo.models import SimpleDbHandler
@@ -87,7 +85,6 @@ def test_flattening_two_equal_names_skips_the_second_instead_of_overwriting(tmp_
 
     assert (dst / "data.xyz").read_text() == "A"
     assert "b/data.xyz" not in {k for k, r in _rows(w).items() if r.code == 1}
-    w.reporter.notify  # reporter is real; the skip is logged as an error
 
 
 def _legacy_db(path: Path, rows):

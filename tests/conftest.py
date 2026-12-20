@@ -1,9 +1,9 @@
 import datetime
-import pytest
 import logging
 from pathlib import Path
 
 import dotenv
+import pytest
 
 from oeleo.utils import start_logger
 from oeleo.workers import simple_worker
@@ -42,7 +42,9 @@ def local_tmp_path(tmp_path):
 
 @pytest.fixture
 def local_tmp_path_with_subdirs(local_tmp_path):
-    content = f"some random strings {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    content = (
+        f"some random strings {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    )
 
     d1 = local_tmp_path / "subdir1"
     d1.mkdir()

@@ -173,3 +173,6 @@ transfer.py
 /output/
 graphify-out/cache/
 oeleo.log*
+
+# Built executables belong in releases, not in git
+*.exe
