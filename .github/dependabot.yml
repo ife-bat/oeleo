@@ -9,8 +9,8 @@ updates:
     groups:
       dev-tools:
         patterns:
-          - "black"
-          - "isort"
+          - "ruff"
+          - "mypy"
           - "pytest"
           - "nox"
           - "auto-py-to-exe"
