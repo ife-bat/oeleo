@@ -294,7 +294,7 @@ def test_failed_move_reconnects_even_when_reconnect_false(tmp_path):
 
     result = worker._process_file(f)
 
-    assert result is None
+    assert result is True
     assert external.reconnect.call_count == 1
     assert external.move_func.call_count == 2
 

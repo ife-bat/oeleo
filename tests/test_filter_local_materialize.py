@@ -46,12 +46,11 @@ def test_double_run_after_one_filter_local(
 
     processed = []
 
-    def track_chunk(chunk):
-        processed.extend(chunk)
-        worker.status = ("local_exists", True)
-        return []
+    def track_file(f):
+        processed.append(f)
+        return True
 
-    with patch.object(worker, "_process_single_chunk", side_effect=track_chunk):
+    with patch.object(worker, "_process_file", side_effect=track_file):
         worker.run()
 
     assert processed == names
