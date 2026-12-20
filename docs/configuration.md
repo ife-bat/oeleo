@@ -131,7 +131,9 @@ oeleo talks to SharePoint through Microsoft Graph with MSAL (modern authenticati
 - `OELEO_SYSTEM_CERTS`: verify HTTPS against the operating system's certificate store (default `true`, via `truststore`). Needed behind company proxies that inspect TLS or with in-house root certificates; set `false` to use Python's certifi bundle.
 - `OELEO_SHAREPOINT_TOKEN_CACHE`: where the device-code sign-in is remembered (default `~/.oeleo/msal_token_cache.json`). Protect this file like a password.
 
-### App settings (`app/oa.pyw`)
+### Legacy tray app settings (`examples/legacy_tray_app/oa.pyw`)
+
+These only apply to the old tray app. The installer and `oeleo-app` use `oeleo.toml` instead.
 
 - `OA_SINGLE_RUN`: run once and exit when `true`.
 - `OA_ADD_CHECK`: run the check step before copying when `true`.
