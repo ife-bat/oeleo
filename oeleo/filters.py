@@ -33,26 +33,19 @@ def filter_on_excluded(path: Path | str, value: list[str]):
     return not any(v == n for v in value)
 
 
-def filter_on_callable(path: Path | str, f: Callable):
-    return f(os.path.basename(path))
+def filter_on_callable(path: Path | str, value: Callable[[str], bool]):
+    """Keep files for which value(file name) is true."""
+    return value(os.path.basename(path))
 
 
 def filter_on_not_before(path: Path | str, value: datetime):
     st = os.stat(path)
-    sdt = datetime.fromtimestamp(st.st_mtime)
-    if sdt >= value:
-        return True
-    else:
-        return False
+    return datetime.fromtimestamp(st.st_mtime) >= value
 
 
 def filter_on_not_after(path: Path | str, value: datetime):
     st = os.stat(path)
-    sdt = datetime.fromtimestamp(st.st_mtime)
-    if sdt <= value:
-        return True
-    else:
-        return False
+    return datetime.fromtimestamp(st.st_mtime) <= value
 
 
 def relative_posix(path: Path | str, base: Path | str | None = None) -> str:

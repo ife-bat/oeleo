@@ -42,7 +42,8 @@ jobs:
         run: uv sync --extra ssh --extra sharepoint --extra rich --extra watch
 
       - name: Run unit tests (exclude ssh)
-        run: uv run pytest -m "not ssh"
+        # Fails if line coverage of the oeleo package drops below 80 %.
+        run: uv run pytest -m "not ssh" --cov=oeleo --cov-report=term --cov-fail-under=80
 
   core-only:
     # A bare `pip install oeleo` must stay lightweight (no extras pulled in).

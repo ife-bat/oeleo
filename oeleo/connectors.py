@@ -316,23 +316,8 @@ class SSHConnector(Connector):
                 f"Lost connection to remote destination: {self.directory}"
             ) from e
 
-    def _check_connection_and_exit(self):
-        # used only when developing oeleo
-        log.debug("Connected?")
-        if self.is_posix:
-            cmd = (
-                f"find {self._remote_shell_token(self.directory)} "
-                f"-maxdepth 1 -name {self._remote_shell_token('*')}"
-            )
-            log.debug(cmd)
-            self.c.run(cmd)
-        else:
-            cmd = f"dir {self._remote_shell_token(self.directory)}"
-            log.debug(cmd)
-            self.c.run(cmd)
-        sys.exit()
-
     def check_connection_and_exit(self):
+        """List the remote folder and exit the program (a manual check while developing)."""
         log.debug("Connected?")
         if self.is_posix:
             cmd = (

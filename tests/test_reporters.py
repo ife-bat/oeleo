@@ -1,0 +1,134 @@
+"""Reporters: console/log output, the tray icon and force-run requests."""
+
+import logging
+from datetime import datetime
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from oeleo import reporters
+from oeleo.reporters import LogAndTrayReporter, LogReporter, NullProgress, Reporter
+
+
+def test_log_reporter_logs_text_but_not_progress_marks(caplog):
+    caplog.set_level(logging.INFO, logger="oeleo")
+    r = LogReporter()
+    r.report("copied 3 files")
+    r.report("o")
+    assert "copied 3 files" in caplog.text
+    assert [rec.message for rec in caplog.records] == ["copied 3 files"]
+
+
+def test_reporter_prints_and_logs(caplog, capsys):
+    caplog.set_level(logging.INFO, logger="oeleo")
+    r = Reporter()
+    r.report("hello")
+    r.report(".", same_line=True)
+    assert "hello" in capsys.readouterr().out
+    assert [rec.message for rec in caplog.records] == ["hello"]
+
+
+@pytest.mark.parametrize("reporter_class", [LogReporter, Reporter])
+def test_force_run_is_consumed_once(reporter_class):
+    r = reporter_class()
+    assert r.consume_force_run() is False
+    r.request_force_run()
+    assert r.consume_force_run() is True
+    assert r.consume_force_run() is False
+
+
+@pytest.mark.parametrize("reporter_class", [LogReporter, Reporter])
+def test_plain_reporters_never_ask_to_stop(reporter_class):
+    assert reporter_class().should_die() is False
+
+
+def test_progress_without_rich_is_a_no_op():
+    r = Reporter()
+    r.Progress = None
+    with r.progress() as p:
+        assert isinstance(p, NullProgress)
+        task = p.add_task("x", total=None)
+        p.remove_task(task)
+
+
+# ------------------------------------------------------------------ tray
+
+
+@pytest.fixture
+def tray():
+    """A tray reporter with pystray and its threads replaced by mocks."""
+    with (
+        patch.object(reporters, "pystray", MagicMock()) as fake_pystray,
+        patch.object(reporters, "Thread", MagicMock()),
+        patch.object(reporters.time, "sleep"),
+    ):
+        r = LogAndTrayReporter()
+        yield r, fake_pystray.Icon.return_value
+
+
+def test_tray_without_pystray_still_works():
+    with patch.object(reporters, "pystray", None):
+        r = LogAndTrayReporter()
+    assert r.icon is None
+    r.notify("nothing to show")
+    r.close()
+
+
+def test_tray_status_and_labels(tray):
+    r, _icon = tray
+    assert r._status_label(None) == "Status: idle"
+    assert r._last_update_label(None) == "Last update: n/a"
+
+    r.status("run")
+    r.update_metadata(
+        last_run_at=datetime(2026, 1, 2, 3, 4, 5),
+        next_run_at=datetime(2026, 1, 2, 4, 4, 5),
+    )
+
+    assert r._status_label(None) == "Status: run"
+    assert r._last_update_label(None).startswith("Last update: 20")
+    assert r._last_run_label(None) == "Last run: 2026-01-02 03:04:05"
+    assert r._next_run_label(None) == "Next run: 2026-01-02 04:04:05"
+    r.status("")
+    assert r.status_message == "oeleo"
+
+
+def test_tray_quit_asks_the_worker_to_stop(tray):
+    r, _icon = tray
+    assert r.should_die() is False
+    r._on_quit_clicked(None, None)
+    assert r.should_die() is True
+
+
+def test_tray_force_run(tray):
+    r, icon = tray
+    r._on_force_run_clicked(None, None)
+    assert r.consume_force_run() is True
+    icon.notify.assert_called_with("Force run requested")
+
+
+def test_tray_close_is_idempotent(tray):
+    r, icon = tray
+    r.close()
+    r.close()
+    icon.stop.assert_called_once()
+
+
+def test_tray_open_log_when_missing(tray, tmp_path):
+    r, icon = tray
+    with patch.object(reporters, "get_log_path", return_value=tmp_path / "none.log"):
+        r._on_open_log_clicked(None, None)
+    icon.notify.assert_called_with("Log file not found")
+
+
+def test_tray_open_log_failure_is_reported(tray, tmp_path):
+    r, icon = tray
+    log_file = tmp_path / "oeleo.log"
+    log_file.write_text("x")
+    with (
+        patch.object(reporters, "get_log_path", return_value=log_file),
+        patch.object(reporters.sys, "platform", "linux"),
+        patch.object(reporters.subprocess, "run", side_effect=OSError("no viewer")),
+    ):
+        r._on_open_log_clicked(None, None)
+    icon.notify.assert_called_with("Failed to open log file")
