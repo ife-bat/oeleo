@@ -1,0 +1,120 @@
+name: Windows installer
+
+# Builds the offline installer (Python + oeleo + oeleo-app in one setup.exe),
+# installs it silently on the runner, checks it, and uninstalls it.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "installer/**"
+      - "packages/**"
+      - "oeleo/**"
+      - "pyproject.toml"
+      - ".github/workflows/installer.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Build bundle (standalone Python with oeleo and oeleo-app)
+        run: uv run --no-project --python 3.12 python installer/build_bundle.py
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $version = (Get-Content installer/build/bundle/VERSION).Trim()
+          $iscc = Get-ChildItem "C:\Program Files*\Inno Setup*\ISCC.exe" | Select-Object -First 1
+          & $iscc.FullName "/DAppVersion=$version" installer\oeleo.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem installer\build\oeleo-setup-*.exe | Format-Table Name, Length
+
+      - name: Install silently and check
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer\build\oeleo-setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/TASKS=scheduledtask", "/LOG=install.log" -Wait
+          $app = "C:\Program Files\oeleo"
+          $cfg = "$app\config\oeleo.toml"
+          if (-not (Test-Path "$app\oeleo.cmd")) { Get-Content install.log; throw "oeleo.cmd not installed" }
+          & "$app\oeleo.cmd" version
+          if ($LASTEXITCODE -ne 0) { throw "oeleo version failed" }
+          if (-not (Test-Path $cfg)) { Get-Content install.log; throw "config not written" }
+          Get-Content $cfg
+          if (-not (Select-String -Quiet -SimpleMatch -Path $cfg -Pattern "$app\data\oeleo.db")) { throw "data folder not filled in" }
+          & "$app\oeleo.cmd" --config $cfg config show
+          if ($LASTEXITCODE -ne 0) { throw "oeleo config show failed" }
+          & "$app\python\python.exe" -c "import oeleo_app.ui, fabric, msal, pystray; print('imports ok')"
+          if ($LASTEXITCODE -ne 0) { throw "imports failed" }
+          schtasks /Query /TN "oeleo\Run" /V /FO LIST
+          if ($LASTEXITCODE -ne 0) { throw "scheduled task missing" }
+          # secrets.env: no access at all for Users.
+          $secrets = icacls "$app\config\secrets.env" | Out-String
+          Write-Output $secrets
+          if ($secrets -match 'Users') { throw "Users have access to secrets.env" }
+          # /DIR= must not move the install out of Program Files.
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/DIR=C:\oeleo-elsewhere", "/LOG=dir.log" -Wait
+          if (Test-Path "C:\oeleo-elsewhere\python") { throw "/DIR= installed outside Program Files" }
+          # Users must not be able to change what the SYSTEM task reads.
+          foreach ($path in "$app\config", $cfg) {
+            $acl = icacls $path | Out-String
+            Write-Output $acl
+            if ($acl -match 'Users:[^\r\n]*\((F|M|W)[,)]') { throw "Users can write $path" }
+          }
+          & "$app\python\python.exe" -m oeleo.cli --config $cfg config path
+          if ($LASTEXITCODE -ne 0) { throw "oeleo config path failed" }
+
+      - name: End-to-end test like an instrument PC (SYSTEM task, standard user, offline)
+        shell: pwsh
+        env:
+          E2E_OUT: ${{ github.workspace }}\e2e-out
+        run: ./installer/tests/e2e_windows.ps1
+
+      - name: Upgrade (install again) keeps settings, data and the task
+        shell: pwsh
+        run: |
+          $app = "C:\Program Files\oeleo"
+          $before = Get-FileHash "$app\config\oeleo.toml"
+          $setup = Get-ChildItem installer\build\oeleo-setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/TASKS=scheduledtask", "/LOG=upgrade.log" -Wait
+          if ((Get-FileHash "$app\config\oeleo.toml").Hash -ne $before.Hash) { throw "upgrade changed oeleo.toml" }
+          if (-not (Test-Path "$app\data\oeleo.db")) { throw "upgrade removed the database" }
+          schtasks /Query /TN "oeleo\Run"
+          if ($LASTEXITCODE -ne 0) { throw "scheduled task missing after upgrade" }
+          & "$app\oeleo.cmd" --config "$app\config\oeleo.toml" run
+          if ($LASTEXITCODE -ne 0) { throw "oeleo run failed after upgrade" }
+
+      - name: Upload end-to-end screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-screenshots-and-logs
+          path: e2e-out
+          if-no-files-found: ignore
+
+      - name: Uninstall silently and check
+        shell: pwsh
+        run: |
+          Start-Process "C:\Program Files\oeleo\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -Wait
+          Start-Sleep -Seconds 5
+          schtasks /Query /TN "oeleo\Run" 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "scheduled task still there after uninstall" }
+          if (-not (Test-Path "C:\Program Files\oeleo\config\oeleo.toml")) { throw "settings should be kept on uninstall" }
+          $global:LASTEXITCODE = 0
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: oeleo-setup
+          path: installer/build/oeleo-setup-*.exe
+          if-no-files-found: error

@@ -18,8 +18,11 @@ except ImportError:
     ImageDraw = None
     pystray = None
 
-from rich.progress import TextColumn, SpinnerColumn
-from rich.progress import Progress as RichProgress
+try:
+    from rich.progress import TextColumn, SpinnerColumn
+    from rich.progress import Progress as RichProgress
+except ImportError:  # rich is optional: progress display is then skipped
+    TextColumn = SpinnerColumn = RichProgress = None
 
 from oeleo.utils import start_logger, get_log_path
 from oeleo.console import simple_console
@@ -122,6 +125,9 @@ class ReporterBase(Protocol):
 
     @contextmanager
     def progress(self, *args, **kwargs):
+        if self.Progress is None:
+            yield NullProgress()
+            return
         p = self.Progress(*args, **kwargs)
         try:
             yield p
@@ -368,7 +374,7 @@ class Reporter(ReporterBase):
 
     layout = None
 
-    Progress = RichProgress
+    Progress = RichProgress  # None when rich is not installed
 
     def __init__(self):
         self._force_run_requested = False
@@ -390,6 +396,9 @@ class Reporter(ReporterBase):
 
     @contextmanager
     def progress(self, *args, **kwargs):
+        if self.Progress is None:
+            yield NullProgress()
+            return
         p = self.Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),

@@ -1,0 +1,157 @@
+# Offline Windows installer
+
+One `oeleo-setup-<version>.exe` for every instrument PC, with or without internet.
+It contains a standalone Python with oeleo (all extras) and oeleo-app, so nothing
+is downloaded during installation.
+
+## What it installs
+
+Everything goes into `C:\Program Files\oeleo` (the folder cannot be changed):
+
+| What | Where |
+| --- | --- |
+| Python + oeleo + oeleo-app | `python\` |
+| `oeleo.cmd` (command line) | `oeleo.cmd` |
+| Settings (kept on upgrade and uninstall; users can read) | `config\oeleo.toml` |
+| Passwords and client secrets (SYSTEM and administrators only) | `config\secrets.env` |
+| Database and logs (defaults in the settings) | `data\` |
+| `OELEO_CONFIG` machine variable | points at the settings file |
+| Start menu: "oeleo status page" | opens the NiceGUI page |
+| Scheduled task `oeleo\Run` (optional, on by default) | `oeleo run` every 30 minutes as SYSTEM |
+
+After installing, open **oeleo status page** from the Start menu. Press
+**Edit as administrator** on the Settings tab: after a Windows (UAC) prompt the
+settings open in Notepad. Save, and the next scheduled run uses them.
+
+## Why it is set up this way
+
+The scheduled task runs as SYSTEM with these settings. Anyone who could change
+them could make SYSTEM copy any file anywhere, so:
+
+- Settings, database and logs live in Program Files, which only administrators
+  can change and where users cannot create or redirect folders in advance.
+  The install folder is fixed for the same reason (also with `/DIR=`).
+- Passwords and client secrets go in `config\secrets.env`, which only SYSTEM
+  and administrators can read. `oeleo --config <file>` loads `secrets.env`
+  from the same folder. The status page and "Run now" run with the user's
+  rights and therefore without these secrets.
+- The status page runs with the user's own rights and refuses to start with
+  "Run as administrator". A web page served by an elevated process could be
+  used by any program the user runs. Settings are changed in an elevated
+  Notepad instead, behind a UAC prompt.
+- The page has no login. Each start makes a secret link
+  (`http://127.0.0.1:8765/?token=...`) and opens it in the browser, so other
+  users of the same PC cannot use it.
+- `oeleo` and the status page never search parent folders for a `.env` file,
+  and load none when started with `--config` (as the task and the shortcut are).
+
+Notes:
+
+- Change the interval in Task Scheduler (task `oeleo\Run`).
+- Silent install for IT deployment: `oeleo-setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES`
+  (add `/TASKS=""` to skip the scheduled task).
+
+## Things that can go wrong on lab PCs
+
+Checked in CI where possible (see "Testing" below); the rest are known risks.
+
+**Installing**
+
+- *SmartScreen / antivirus / AppLocker.* The installer and `python.exe` are not
+  code-signed. SmartScreen shows "Windows protected your PC" (More info → Run
+  anyway). Antivirus may quarantine or slow the first start of the bundled
+  Python, and AppLocker or WDAC policies may block it entirely. Fix: sign the
+  installer with the institute's code-signing certificate, or ask IT to allow
+  `C:\Program Files\oeleo\python\python.exe`.
+- *No admin rights.* The installer needs an administrator (UAC prompt). There
+  is no per-user install, on purpose (the task runs as SYSTEM).
+- *Old Windows.* Needs Windows 10 or newer, 64-bit. The bundled Python 3.12
+  does not run on Windows 7/8.
+- *Long paths.* The longest path in the bundle is about 112 characters below
+  the install folder, well under the 260-character limit.
+
+**Certificates and HTTPS (SharePoint only; local and SSH copies use no HTTPS)**
+
+- *Company proxy that inspects TLS, or an in-house root CA.* Python normally
+  trusts only its own certifi list, so Graph calls fail with
+  `CERTIFICATE_VERIFY_FAILED`. oeleo now uses the Windows certificate store
+  (`truststore`), which has the root certificates IT rolls out. Turn it off
+  with `OELEO_SYSTEM_CERTS=false`.
+- *PCs that never get Windows Update.* Windows downloads missing root
+  certificates on demand. A PC that is offline or blocked from Windows Update
+  may lack a newer root and fail in the same way. Fix: have IT deploy the
+  root certificates (or set `OELEO_SYSTEM_CERTS=false` to use certifi).
+- *Wrong clock.* PCs without internet drift. Certificate checks and Microsoft
+  sign-in both fail when the clock is minutes to years off. Keep the clock
+  synced to a local time server.
+- *Proxy server.* If HTTPS must go through a proxy, set `HTTPS_PROXY` as a
+  machine environment variable; the SYSTEM task does not see per-user proxy
+  settings.
+
+**SSH**
+
+- *Host keys.* The built-in SFTP copy (Fabric/paramiko) accepts an unknown
+  server key without checking it, so it does not protect against a spoofed
+  server on the network. The rsync copy uses OpenSSH and needs the server key
+  in SYSTEM's `known_hosts`
+  (`C:\Windows\System32\config\systemprofile\.ssh\known_hosts`), otherwise it
+  falls back to the built-in copy.
+- *Key file.* `OELEO_KEY_FILENAME` must point to a file SYSTEM can read. Users
+  can read `config\`, so lock the key file down like `secrets.env`:
+  `icacls key /inheritance:r /grant:r *S-1-5-18:F /grant:r *S-1-5-32-544:F`.
+
+**The scheduled task (runs as SYSTEM)**
+
+- *Mapped drives.* SYSTEM does not see `Z:` and other mapped drives. Use UNC
+  paths (`\\server\share\folder`).
+- *Network shares.* SYSTEM reaches a share as the PC's computer account
+  (`DOMAIN\PCNAME$`). The share must allow that account, or use SSH/SharePoint.
+- *SharePoint sign-in.* The device-code sign-in cannot be done by SYSTEM, which
+  has no screen. Use an app registration with a client secret in
+  `config\secrets.env` for the scheduled task.
+- *"Run now" on the status page* starts the scheduled task (users may start it,
+  not change it). Without the task, "Run now" runs with the user's rights and
+  cannot write the database or logs in Program Files.
+
+**The status page**
+
+- It works offline: all page files are served from the bundled NiceGUI, and
+  only `127.0.0.1` is used.
+- Port 8765 taken by another program: the page will not start. Start it with
+  `--port` (edit the Start menu shortcut).
+
+## Testing
+
+The `Windows installer` workflow runs `tests/e2e_windows.ps1` on a fresh
+Windows runner after a silent install. It checks HTTPS with the Windows
+certificate store, blocks internet for the bundled Python with a firewall rule,
+lets the SYSTEM task copy real files, creates a standard (non-admin) user and
+drives the status page as that user in a headless browser
+(`tests/ui_check.py`, which also blocks every non-local request), checks
+that the user cannot read `secrets.env` or change the settings, that
+"Run now" copies a new file through the task, and that an upgrade keeps the
+settings. Screenshots and logs are uploaded as the `e2e-screenshots-and-logs`
+artifact.
+
+To try the browser check on your own machine against a running page:
+
+```powershell
+uv run --no-project --with playwright python -m playwright install chromium
+uv run --no-project --with playwright python installer/tests/ui_check.py "http://127.0.0.1:8765/?token=..." shots
+```
+
+## Building it
+
+The GitHub Actions workflow `Windows installer` builds, installs, checks and
+uninstalls it, and uploads the `.exe` as an artifact. It runs on tags `v*`, on
+pull requests that touch the code or installer, and on demand.
+
+By hand on Windows (needs uv and Inno Setup 6):
+
+```powershell
+uv run --no-project --python 3.12 python installer/build_bundle.py
+iscc /DAppVersion=0.9.0 installer\oeleo.iss
+# -> installer\build\oeleo-setup-0.9.0.exe
+```
+
+The installer is not code-signed yet, so Windows SmartScreen will warn on first run.

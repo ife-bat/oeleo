@@ -1,6 +1,6 @@
 # Configuration
 
-Configuration is done with environment variables, typically via a `.env` file loaded with `python-dotenv`.
+Configuration is done with environment variables, typically via a `.env` file loaded with `python-dotenv`. The same settings can also live in an `oeleo.toml` config file (see [Config file](#config-file)), which the `oeleo` command and the GUI read.
 
 ## Example `.env`
 
@@ -41,10 +41,55 @@ OELEO_LOG_DIR=C:\oeleo\logs
 
 Never commit a real `.env` file. See `.env_example` in the repository for a template.
 
+## Config file
+
+An `oeleo.toml` file holds the same settings as the environment variables. Each table is a prefix, and keys are the variable names without the prefix, in lower case:
+
+```toml
+[oeleo]                          # OELEO_* variables
+base_dir_from = 'C:\data\local'  # single quotes: backslashes are kept as-is
+base_dir_to = 'C:\data\pub'
+filter_extension = ".csv"
+db_name = "local2pub.db"
+verify = true
+min_file_age = 30
+
+[app]                            # OA_* variables
+hours_sleep = 0.5
+starts_with = ["cell", "batch"]  # joined with ";"
+```
+
+**Which file is used**, first match wins: `--config PATH` on the command line, the `OELEO_CONFIG` variable, `oeleo.toml` in the current folder, then the per-user file (`%APPDATA%\oeleo\oeleo.toml` on Windows, `~/.config/oeleo/oeleo.toml` elsewhere).
+
+**Precedence**, highest first: environment variables, the `.env` file, the config file. A value in the config file never replaces one that is already set.
+
+**Which `.env` the command line reads:** the file given with `--env-file`; otherwise `.env` in the current folder only (parent folders are not searched); and when `--config` is given, only `secrets.env` in the same folder as the config file (if this user can read it), so a stray `.env` cannot override an explicit config file. The Windows installer uses `secrets.env` for passwords and client secrets, readable by SYSTEM and administrators only.
+
+**From the command line:**
+
+```bash
+oeleo config path    # which file is used
+oeleo config show    # settings in effect (passwords and secrets masked)
+oeleo config init    # save the current OELEO_/OA_ settings (e.g. from .env) to the user config file
+```
+
+`oeleo config init` leaves out passwords and client secrets unless you pass `--include-secrets`. Keep those in the environment or a protected `.env`.
+
+**From a script:** scripts are not affected by the config file unless they ask for it:
+
+```python
+import dotenv
+from oeleo.config import apply_config
+
+dotenv.load_dotenv()   # optional: .env first, so it wins
+apply_config()         # then oeleo.toml fills in what is not set
+```
+
 ## Environment variables reference
 
 ### Core transfer settings
 
+- `OELEO_TARGET`: destination type for `oeleo run` and the GUI: `local` (default), `ssh` or `sharepoint`.
 - `OELEO_BASE_DIR_FROM`: local source directory.
 - `OELEO_BASE_DIR_TO`: destination directory (local or remote, depending on connector).
 - `OELEO_FILTER_EXTENSION`: file extension filter (include the dot, e.g. `.csv`).
@@ -83,6 +128,7 @@ oeleo talks to SharePoint through Microsoft Graph with MSAL (modern authenticati
 - `OELEO_SHAREPOINT_TENANT_ID`: Entra ID tenant id.
 - `OELEO_SHAREPOINT_CLIENT_ID`: application (client) id of an app registration.
 - `OELEO_SHAREPOINT_CLIENT_SECRET`: set for unattended app-only access (application permission `Sites.Selected` granted on the site, or `Sites.ReadWrite.All`). Leave unset to sign in once with a device code, which works with MFA; the app then needs the delegated `Files.ReadWrite.All` and `Sites.ReadWrite.All` permissions and "Allow public client flows".
+- `OELEO_SYSTEM_CERTS`: verify HTTPS against the operating system's certificate store (default `true`, via `truststore`). Needed behind company proxies that inspect TLS or with in-house root certificates; set `false` to use Python's certifi bundle.
 - `OELEO_SHAREPOINT_TOKEN_CACHE`: where the device-code sign-in is remembered (default `~/.oeleo/msal_token_cache.json`). Protect this file like a password.
 
 ### App settings (`app/oa.pyw`)

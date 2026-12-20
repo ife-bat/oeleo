@@ -369,3 +369,27 @@ def test_scheduler_runs_early_on_change(tmp_path):
     s.start()
     assert time.time() - started < 30
     assert (dst / "new.res").read_text() == "data"
+
+
+def test_system_certificates_can_be_turned_off(monkeypatch):
+    from oeleo import sharepoint
+
+    monkeypatch.setattr(sharepoint, "_SYSTEM_CERTS_DONE", False)
+    monkeypatch.setenv("OELEO_SYSTEM_CERTS", "false")
+    assert sharepoint.use_system_certificates() is False
+
+
+def test_system_certificates_use_truststore(monkeypatch):
+    import sys
+    import types
+
+    from oeleo import sharepoint
+
+    calls = []
+    fake = types.SimpleNamespace(inject_into_ssl=lambda: calls.append(1))
+    monkeypatch.setitem(sys.modules, "truststore", fake)
+    monkeypatch.setattr(sharepoint, "_SYSTEM_CERTS_DONE", False)
+    monkeypatch.delenv("OELEO_SYSTEM_CERTS", raising=False)
+    assert sharepoint.use_system_certificates() is True
+    assert sharepoint.use_system_certificates() is True  # only injected once
+    assert calls == [1]

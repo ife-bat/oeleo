@@ -1,0 +1,16 @@
+# oeleo settings. Edit with the "oeleo status page" (Settings tab) or by hand.
+# Reference: https://github.com/ife-bat/oeleo/blob/main/docs/configuration.md
+#
+# The scheduled task runs as SYSTEM, which cannot see mapped drive letters:
+# use UNC paths (\\server\share\folder) for network folders.
+# This file is readable by all users: put passwords and client secrets in
+# secrets.env in this folder instead (readable by administrators only).
+
+[oeleo]
+target = "local"
+base_dir_from = 'C:\data\raw'
+base_dir_to = '\\server\share\raw'
+filter_extension = ".res"
+db_name = '@DATA@\oeleo.db'
+log_dir = '@DATA@\logs'
+transfer_log = '@DATA@\logs\transfers.jsonl'

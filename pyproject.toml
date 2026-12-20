@@ -1,6 +1,6 @@
 [project]
 name = "oeleo"
-version = "0.8.0"
+version = "0.9.0"
 description = "A one-eyed tool to copy files with."
 authors = [{ name = "jepegit", email = "jepe@ife.no" }]
 license = { text = "MIT" }
@@ -18,26 +18,41 @@ classifiers = [
     "Topic :: System :: Networking",
     "Topic :: Utilities",
 ]
+# The core stays small so oeleo can be used as a lightweight package in
+# scripts. Everything else is opt-in through extras, e.g. `pip install oeleo[ssh]`.
 dependencies = [
     "peewee",
     "python-dotenv>=1.2.2",
-    "rich",
-    "Fabric",
-    "msal>=1.40.0",
-    "requests>=2.34.2",
 ]
 
 [project.urls]
 Homepage = "https://github.com/ife-bat/oeleo"
 Repository = "https://github.com/ife-bat/oeleo"
 
+[project.scripts]
+oeleo = "oeleo.cli:main"
+
 [project.optional-dependencies]
-all = [
-    "pystray>=0.19.5,<0.20.0",
-    "watchdog>=7.1.1",
+ssh = [
+    "Fabric",
+]
+sharepoint = [
+    "msal>=1.40.0",
+    "requests>=2.34.2",
+    # Use the OS certificate store (company proxies / in-house root CAs).
+    "truststore>=0.10",
+]
+rich = [
+    "rich",
 ]
 watch = [
     "watchdog>=7.1.1",
+]
+tray = [
+    "pystray>=0.19.5,<0.20.0",
+]
+all = [
+    "oeleo[ssh,sharepoint,rich,watch,tray]",
 ]
 
 [build-system]
@@ -50,6 +65,9 @@ addopts = "-rA"
 log_cli = true
 log_cli_level = "DEBUG"
 markers = ["slow", "ssh"]
+# The GUI package has its own tests: uv run pytest packages/oeleo-app/tests
+testpaths = ["tests"]
+asyncio_mode = "auto"
 
 [dependency-groups]
 dev = [
@@ -59,7 +77,13 @@ dev = [
     "pytest>=9.0.3",
     "nox>=2023.4.22,<2027.0.0",
     "issue-flow>=0.4.9.post1",
+    "pytest-asyncio>=1.5.0",
 ]
 docs = [
     "zensical>=0.0.51",
 ]
+
+# The GUI is a separate package in this repo so `oeleo` itself stays light.
+# Install it for development with: uv sync --all-packages
+[tool.uv.workspace]
+members = ["packages/oeleo-app"]

@@ -53,6 +53,40 @@ MAX_RETRIES = 5
 REQUEST_TIMEOUT = 120
 
 
+_SYSTEM_CERTS_DONE = False
+
+
+def use_system_certificates() -> bool:
+    """Verify HTTPS with the operating system's certificate store.
+
+    Python's ``requests`` normally trusts only the certifi bundle. Behind a
+    company proxy that inspects TLS, or with an in-house root certificate
+    rolled out by IT, Graph calls then fail with CERTIFICATE_VERIFY_FAILED.
+    ``truststore`` (in the ``sharepoint`` extra) makes Python use the Windows,
+    macOS or Linux store instead. Turn off with ``OELEO_SYSTEM_CERTS=false``.
+    Returns True when the system store is in use.
+    """
+    global _SYSTEM_CERTS_DONE
+    if _SYSTEM_CERTS_DONE:
+        return True
+    if os.environ.get("OELEO_SYSTEM_CERTS", "true").strip().lower() in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }:
+        return False
+    try:
+        import truststore
+    except ImportError:
+        log.debug("truststore not installed; using the certifi certificate bundle")
+        return False
+    truststore.inject_into_ssl()
+    _SYSTEM_CERTS_DONE = True
+    log.debug("Using the system certificate store for HTTPS (truststore)")
+    return True
+
+
 class GraphAuth:
     """Get access tokens with MSAL (client secret or device code)."""
 
@@ -64,6 +98,7 @@ class GraphAuth:
         token_cache: Optional[Path] = None,
         notify=None,
     ):
+        use_system_certificates()  # before msal/requests open connections
         import msal  # imported here so oeleo works without msal for SSH/local use
 
         self.client_secret = client_secret
@@ -174,6 +209,7 @@ class SharePointConnector:
     @property
     def session(self):
         if self._session is None:
+            use_system_certificates()
             import requests
 
             self._session = requests.Session()
