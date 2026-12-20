@@ -21,7 +21,7 @@ class PlainConsole:
 try:
     from rich.console import Console
 except ImportError:  # rich is optional
-    Console = PlainConsole
+    Console = PlainConsole  # type: ignore[misc,assignment]
 
 simple_console = Console()
 console = Console()

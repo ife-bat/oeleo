@@ -301,7 +301,7 @@ class SharePointConnector:
             raise OeleoConnectionError("SharePoint destination not available") from e
 
     def _children(self, folder) -> list[dict[str, Any]]:
-        items = []
+        items: list[dict[str, Any]] = []
         url = self._item_url(folder) + "/children"
         while url:
             response = self._request("GET", url)
@@ -335,7 +335,7 @@ class SharePointConnector:
                     found.append(path)
         return found
 
-    def calculate_checksum(self, f, hide=True, algorithm: str = None) -> str:
+    def calculate_checksum(self, f, hide=True, algorithm: str | None = None) -> str:
         """Download the file and hash it (Graph has no SHA-256 for SharePoint files)."""
         if self.drive_id is None:
             self.connect()

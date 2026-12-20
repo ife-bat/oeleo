@@ -41,7 +41,7 @@ DEFAULT_HASH_ALGORITHM = "sha256"
 _HASH_CHUNK_SIZE = 1024 * 1024
 
 
-def resolve_hash_algorithm(algorithm: str = None) -> str:
+def resolve_hash_algorithm(algorithm: str | None = None) -> str:
     """Return a validated hash algorithm name.
 
     Order: explicit argument, then ``OELEO_HASH_ALGORITHM``, then ``sha256``.
@@ -58,7 +58,7 @@ def resolve_hash_algorithm(algorithm: str = None) -> str:
     return algorithm
 
 
-def calculate_checksum(file_path: Path, algorithm: str = None) -> str:
+def calculate_checksum(file_path: Path, algorithm: str | None = None) -> str:
     """Hash a local file (SHA-256 unless another algorithm is given)."""
     file_hash = hashlib.new(resolve_hash_algorithm(algorithm))
     with open(file_path, "rb") as f:

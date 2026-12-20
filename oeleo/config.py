@@ -216,7 +216,7 @@ def _toml_value(value) -> str:
 
 def dumps_config(config: Config) -> str:
     """Write a config as TOML text."""
-    lines = []
+    lines: list[str] = []
     for section in SECTIONS:
         table = config.get(section)
         if not table:

@@ -24,6 +24,9 @@ jobs:
       - name: Ruff (format)
         run: uv run ruff format --check oeleo packages/oeleo-app/src tests packages/oeleo-app/tests
 
+      - name: mypy
+        run: uv run mypy oeleo packages/oeleo-app/src
+
   unit:
     runs-on: ubuntu-latest
     steps:

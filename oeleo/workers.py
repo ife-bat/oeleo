@@ -3,7 +3,7 @@ import os
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, Protocol, TypeVar
 
 from oeleo.checkers import ChecksumChecker
@@ -41,13 +41,13 @@ def resolve_reconnect(reconnect: bool | None = None) -> bool:
 class WorkerBase(Protocol):
     checker: Any
     bookkeeper: DbHandler
-    local_connector: Connector = None
-    external_connector: Connector = None
-    reporter: ReporterBase = None
+    local_connector: Connector
+    external_connector: Connector
+    reporter: ReporterBase
 
     def connect_to_db(self): ...
 
-    def add_local(self, **kwargs): ...
+    def add_local(self, local_files: Iterable[Path]) -> list[Path]: ...
 
     def filter_local(self, **kwargs): ...
 
@@ -198,13 +198,16 @@ class Worker(WorkerBase):
     def filter_local(self, **kwargs) -> list[Path]:
         """Selects the files that should be processed through filtering."""
         self._set_state("filter-local")
-        self.file_names = list(
-            self.local_connector.base_filter_sub_method(self.extension, **kwargs)
-        )
+        self.file_names = [
+            Path(f)
+            for f in self.local_connector.base_filter_sub_method(
+                self.extension, **kwargs
+            )
+        ]
         log.debug(f"Filtered local files: {self.file_names}")
         return self.file_names
 
-    def filter_external(self, **kwargs) -> list[Path]:
+    def filter_external(self, **kwargs) -> list[PurePath]:
         """Filter for external files that correspond to local ones."""
         self._set_state("filter-external")
         log.debug("Filtering external files to the worker")
@@ -675,7 +678,7 @@ def simple_worker(
     include_subdirs=False,
     external_subdirs=False,
     reconnect: bool | None = None,
-    hash_algorithm: str = None,
+    hash_algorithm: str | None = None,
     verify: bool | None = None,
     quick_check: bool | None = None,
     min_file_age: float | None = None,
@@ -748,15 +751,15 @@ def ssh_worker(
     base_directory_from: str | None | Path = None,
     base_directory_to: str | None | Path = None,
     db_name: str | None = None,
-    extension: str = None,
+    extension: str | None = None,
     use_password: bool = False,
     dry_run: bool = False,
-    reporter: ReporterBase = None,
+    reporter: ReporterBase | None = None,
     is_posix: bool = True,
     include_subdirs: bool = False,
     external_subdirs: bool = False,
     reconnect: bool | None = None,
-    hash_algorithm: str = None,
+    hash_algorithm: str | None = None,
     verify: bool | None = None,
     quick_check: bool | None = None,
     min_file_age: float | None = None,
@@ -825,18 +828,18 @@ def ssh_worker(
 
 
 def sharepoint_worker(
-    base_directory_from: Path | None = None,
+    base_directory_from: Path | str | None = None,
     url: str | None = None,
     sitename: str | None = None,
     doc_library_to: str | None = None,
     db_name: str | None = None,
-    extension: str = None,
-    reporter: ReporterBase = None,
+    extension: str | None = None,
+    reporter: ReporterBase | None = None,
     dry_run: bool = False,
     reconnect: bool | None = None,
     include_subdirs: bool = False,
     external_subdirs: bool = False,
-    hash_algorithm: str = None,
+    hash_algorithm: str | None = None,
     verify: bool | None = None,
     quick_check: bool | None = None,
     min_file_age: float | None = None,

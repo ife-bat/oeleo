@@ -19,18 +19,23 @@ import argparse
 import logging
 import os
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import oeleo
+
+if TYPE_CHECKING:
+    from oeleo.workers import Worker
 
 TARGETS = ("local", "ssh", "sharepoint")
 
 
-def _make_worker(target: str, dry_run: bool):
+def _make_worker(target: str, dry_run: bool) -> "Worker":
     # Imported here so `oeleo version` and `oeleo --help` stay fast.
     from oeleo.workers import sharepoint_worker, simple_worker, ssh_worker
 
-    factories = {
+    factories: dict[str, Callable[..., Worker]] = {
         "local": simple_worker,
         "ssh": ssh_worker,
         "sharepoint": sharepoint_worker,

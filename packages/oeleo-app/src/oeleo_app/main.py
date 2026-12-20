@@ -74,7 +74,9 @@ def _refuse_if_elevated(no_console: bool = False) -> bool:
     try:  # pythonw.exe has no console, so show a message box instead
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, ELEVATED_MESSAGE, "oeleo", 0x30)
+        ctypes.windll.user32.MessageBoxW(  # type: ignore[attr-defined]
+            None, ELEVATED_MESSAGE, "oeleo", 0x30
+        )
     except (AttributeError, OSError):
         pass
     return True

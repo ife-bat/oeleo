@@ -66,7 +66,7 @@ def bind_filelist_model(database: peewee.Database):
 
 
 class DbHandler(Protocol):
-    db_name: Path | str = None
+    db_name: Path | str | None = None
 
     def initialize_db(self): ...
 

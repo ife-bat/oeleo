@@ -4,6 +4,7 @@ import hmac
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from nicegui import run, ui
 
@@ -165,6 +166,7 @@ def _settings_panel(cfg_path: Path) -> None:
     target_select = None
     for field in status.FIELDS:
         value = current.get(f"{field.section}.{field.key}")
+        element: Any
         if field.kind == "choice":
             element = ui.select(
                 list(field.choices), label=field.label, value=value or field.choices[0]
@@ -175,7 +177,9 @@ def _settings_panel(cfg_path: Path) -> None:
                 field.label, value=True if value is None else bool(value)
             )
         elif field.kind == "number":
-            element = ui.number(field.label, value=value)
+            element = ui.number(
+                field.label, value=None if value is None else float(str(value))
+            )
         else:
             element = ui.input(field.label, value="" if value is None else str(value))
         if field.help:

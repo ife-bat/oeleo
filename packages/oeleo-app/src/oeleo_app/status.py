@@ -14,6 +14,7 @@ import sys
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from oeleo import config as oeleo_config
 
@@ -68,7 +69,7 @@ FIELDS: list[Field] = [
 ]
 
 
-def config_path(path: os.PathLike | None = None) -> Path:
+def config_path(path: str | Path | None = None) -> Path:
     """The config file the GUI edits: the one oeleo finds, else the user file."""
     return oeleo_config.find_config(path) or oeleo_config.user_config_path()
 
@@ -109,9 +110,9 @@ def effective_value(settings: oeleo_config.Config, env_name: str) -> str | None:
 # --- status ---------------------------------------------------------------
 
 
-def db_summary(db_path: os.PathLike | None, recent: int = 20) -> dict:
+def db_summary(db_path: str | Path | None, recent: int = 20) -> dict:
     """Counts per status code and the most recently processed files."""
-    summary = {"exists": False, "counts": {}, "total": 0, "recent": []}
+    summary: dict[str, Any] = {"exists": False, "counts": {}, "total": 0, "recent": []}
     if not db_path or not Path(db_path).is_file():
         return summary
     uri = Path(db_path).resolve().as_uri() + "?mode=ro"
@@ -135,7 +136,7 @@ def db_summary(db_path: os.PathLike | None, recent: int = 20) -> dict:
     return summary
 
 
-def tail_lines(path: os.PathLike | None, n: int = 50) -> list[str]:
+def tail_lines(path: str | Path | None, n: int = 50) -> list[str]:
     """Last ``n`` lines of a text file (empty list if it does not exist)."""
     if not path or not Path(path).is_file():
         return []
@@ -143,7 +144,7 @@ def tail_lines(path: os.PathLike | None, n: int = 50) -> list[str]:
         return [line.rstrip("\n") for line in deque(f, maxlen=n)]
 
 
-def transfer_log_tail(path: os.PathLike | None, n: int = 20) -> list[dict]:
+def transfer_log_tail(path: str | Path | None, n: int = 20) -> list[dict]:
     """Last ``n`` entries of the JSON-lines transfer log, newest first."""
     entries = []
     for line in tail_lines(path, n):
@@ -221,6 +222,6 @@ def edit_as_admin(path: Path) -> None:
     """
     import ctypes
 
-    ctypes.windll.shell32.ShellExecuteW(
+    ctypes.windll.shell32.ShellExecuteW(  # type: ignore[attr-defined]
         None, "runas", "notepad.exe", str(path), None, 1
     )

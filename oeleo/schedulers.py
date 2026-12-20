@@ -15,8 +15,8 @@ ScheduleAborted = OeleoShutdown
 
 
 class SchedulerBase(Protocol):
-    worker: WorkerBase = None
-    state: dict = None
+    worker: WorkerBase
+    state: dict
     update_db: bool = True
     force: bool = False
 

@@ -20,7 +20,7 @@ try:
     from rich.progress import Progress as RichProgress
     from rich.progress import SpinnerColumn, TextColumn
 except ImportError:  # rich is optional: progress display is then skipped
-    TextColumn = SpinnerColumn = RichProgress = None
+    TextColumn = SpinnerColumn = RichProgress = None  # type: ignore[misc,assignment]
 
 from oeleo.console import simple_console
 from oeleo.utils import get_log_path
@@ -80,8 +80,8 @@ class ReporterBase(Protocol):
     into the workers reporter and both modify the output or send additional output to the user.
     """
 
-    layout = None
-    lines: list = None
+    layout: Any = None
+    lines: list | None = None
 
     Progress: Any = NullProgress
 
@@ -109,11 +109,11 @@ class ReporterBase(Protocol):
             return True
         return False
 
-    def notify(self, status: str, title: str = None):
+    def notify(self, status: str, title: str | None = None):
         pass
 
     def update_metadata(
-        self, last_run_at: datetime = None, next_run_at: datetime = None
+        self, last_run_at: datetime | None = None, next_run_at: datetime | None = None
     ):
         pass
 
@@ -142,14 +142,14 @@ class LogReporter(ReporterBase):
     def status(self, status: str):
         log.debug(f"STATUS: {status}")
 
-    def notify(self, status: str, title: str = None):
+    def notify(self, status: str, title: str | None = None):
         log.debug(f"NOTIFICATION: {status}")
 
     def close(self):
         pass
 
     def update_metadata(
-        self, last_run_at: datetime = None, next_run_at: datetime = None
+        self, last_run_at: datetime | None = None, next_run_at: datetime | None = None
     ):
         pass
 
@@ -330,7 +330,7 @@ class LogAndTrayReporter(ReporterBase):
         return self.kill_me
 
     def update_metadata(
-        self, last_run_at: datetime = None, next_run_at: datetime = None
+        self, last_run_at: datetime | None = None, next_run_at: datetime | None = None
     ):
         if last_run_at is not None:
             self.last_run_at = last_run_at
@@ -378,10 +378,10 @@ class Reporter(ReporterBase):
     def status(self, status: str):
         pass
 
-    def notify(self, status: str, title: str = None):
+    def notify(self, status: str, title: str | None = None):
         pass
 
     def update_metadata(
-        self, last_run_at: datetime = None, next_run_at: datetime = None
+        self, last_run_at: datetime | None = None, next_run_at: datetime | None = None
     ):
         pass

@@ -4,7 +4,8 @@ import os
 import shlex
 import sys
 import time
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from collections.abc import Sequence
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any, Protocol
 
 from oeleo import tools
@@ -37,7 +38,7 @@ def _fabric_connection_class():
     return Connection
 
 
-def register_password(pwd: str = None) -> None:
+def register_password(pwd: str | None = None) -> None:
     """Helper function to export the password as an environmental variable"""
     log.debug(" -> Register password ")
     if pwd is None:
@@ -54,9 +55,9 @@ class Connector(Protocol):
     provide the functions and methods needed for the movers and checkers.
     """
 
-    directory = None
-    is_local = True
-    include_subdirs = False
+    directory: Any = None
+    is_local: bool = True
+    include_subdirs: bool = False
 
     def connect(self, **kwargs) -> None: ...
 
@@ -66,12 +67,14 @@ class Connector(Protocol):
 
     def close(self) -> None: ...
 
-    def base_filter_sub_method(self, glob_pattern: str = "*", **kwargs) -> list[Path]:
+    def base_filter_sub_method(
+        self, glob_pattern: Any = "*", **kwargs
+    ) -> Sequence[PurePath]:
         """List the matching files. Returns a list, so it can be looped over more than once."""
         ...
 
     def calculate_checksum(
-        self, f: Path, hide: bool = True, algorithm: str = None
+        self, f: Path, hide: bool = True, algorithm: str | None = None
     ) -> Hash: ...
 
     def move_func(self, path: Path, to: Path, *args, **kwargs) -> bool: ...
@@ -124,9 +127,7 @@ class LocalConnector(Connector):
                 f"Local destination not available: {path}"
             ) from e
 
-    def base_filter_sub_method(
-        self, glob_pattern: str = "*", **kwargs
-    ) -> list[Path]:  # RENAME TO enquire
+    def base_filter_sub_method(self, glob_pattern: Any = "*", **kwargs) -> list[Path]:
         log.debug("base filter function for LocalConnector")
         log.debug(f"{self.directory}")
         log.debug(f"{self.include_subdirs=}")
@@ -147,7 +148,7 @@ class LocalConnector(Connector):
         return list(file_list)
 
     def calculate_checksum(
-        self, f: Path, hide: bool = True, algorithm: str = None
+        self, f: Path, hide: bool = True, algorithm: str | None = None
     ) -> Hash:
         return calculate_checksum(f, algorithm)
 
@@ -336,8 +337,8 @@ class SSHConnector(Connector):
         self.c.close()
 
     def base_filter_sub_method(
-        self, glob_pattern: str = "", **kwargs: Any
-    ) -> list[Path]:
+        self, glob_pattern: Any = "", **kwargs: Any
+    ) -> list[PurePath]:
         log.debug("base filter function for SSHConnector")
         log.debug("got this glob pattern:")
         log.debug(f"{glob_pattern}")
@@ -406,7 +407,7 @@ class SSHConnector(Connector):
             return []
         return [line for line in stdout.split("\n") if line]
 
-    def calculate_checksum(self, f, hide=True, algorithm: str = None):
+    def calculate_checksum(self, f, hide=True, algorithm: str | None = None):
         """Hash a remote file with the server's ``<algorithm>sum`` (e.g. sha256sum)."""
         if self.c is None:  # make this as a decorator ("@connected")
             log.debug("Connecting ...")

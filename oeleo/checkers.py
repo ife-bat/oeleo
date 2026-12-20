@@ -9,16 +9,16 @@ class Checker:
         pass
 
     def check(self, f: Path) -> dict[str, str]:
-        pass
+        raise NotImplementedError
 
 
 class ChecksumChecker(Checker):
     """Checksum a file locally or through a connector (SHA-256 by default)."""
 
-    def __init__(self, algorithm: str = None):
+    def __init__(self, algorithm: str | None = None):
         self.algorithm = resolve_hash_algorithm(algorithm)
 
-    def check(self, f: Path, connector: Any = None, **kwargs) -> dict[str, str]:
+    def check(self, f: Path, connector: Any | None = None, **kwargs) -> dict[str, str]:
         """Calculate the checksum with the connector's method (local if None)."""
         algorithm = kwargs.get("algorithm") or self.algorithm
         if connector is not None:

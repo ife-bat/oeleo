@@ -87,14 +87,14 @@ def filter_on_path_glob(path, value, base=None):
 
 
 # Filters that look at the path relative to the source folder (need ``base``).
-PATH_FILTERS = {
+PATH_FILTERS: dict[str, Callable[..., bool]] = {
     "path_contains": filter_on_path_contains,
     "path_not_contains": filter_on_path_not_contains,
     "path_startswith": filter_on_path_startswith,
     "path_glob": filter_on_path_glob,
 }
 
-FILTERS = {
+FILTERS: dict[str, Callable[..., bool]] = {
     "startswith": filter_on_startswith,
     "contains": filter_on_contains,
     "not_contains": filter_on_not_contains,
@@ -111,9 +111,9 @@ FilterTuple = Any  # tuple[str, FilterFunction] for py3.10
 
 def base_filter(
     path: Path,
-    extension: str = None,
-    additional_filters: Iterable[FilterTuple] = None,
-    base_filter_func: Any = None,
+    extension: str | None = None,
+    additional_filters: Iterable[FilterTuple] | None = None,
+    base_filter_func: Any | None = None,
 ) -> Generator[Path, None, None] | Iterable[Path]:
     """Simple directory content filter - cannot be used for ssh"""
 
@@ -134,10 +134,12 @@ def base_filter(
 
 def additional_filtering(
     file_list: Iterable[Path | str],
-    additional_filters: Iterable[FilterTuple] = None,
+    additional_filters: Iterable[FilterTuple] | None = None,
     base: Path | str | None = None,
 ) -> Iterable:
     """Apply named filters. ``base`` is the source folder, used by the path_* filters."""
+    if additional_filters is None:
+        return file_list
     for filter_name, filter_val in additional_filters:
         filter_func = FILTERS[filter_name]
         if filter_name in PATH_FILTERS:
