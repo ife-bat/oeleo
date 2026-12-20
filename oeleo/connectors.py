@@ -5,7 +5,7 @@ import shlex
 import sys
 import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Protocol, Iterator, List, Union
+from typing import Any, List, Protocol
 
 from oeleo import tools
 from oeleo.errors import OeleoConnectionError, OeleoShutdown, OeleoTransferError
@@ -64,9 +64,8 @@ class Connector(Protocol):
     def close(self) -> None:
         ...
 
-    def base_filter_sub_method(
-        self, glob_pattern: str = "*", **kwargs
-    ) -> Union[Iterator[Path], List[Path]]:
+    def base_filter_sub_method(self, glob_pattern: str = "*", **kwargs) -> List[Path]:
+        """List the matching files. Returns a list, so it can be looped over more than once."""
         ...
 
     def calculate_checksum(self, f: Path, hide: bool = True, algorithm: str = None) -> Hash:
@@ -129,7 +128,7 @@ class LocalConnector(Connector):
 
     def base_filter_sub_method(
         self, glob_pattern: str = "*", **kwargs
-    ) -> Iterator[Path]:  # RENAME TO enquire
+    ) -> List[Path]:  # RENAME TO enquire
         log.debug("base filter function for LocalConnector")
         log.debug(f"{self.directory}")
         log.debug(f"{self.include_subdirs=}")
@@ -147,7 +146,7 @@ class LocalConnector(Connector):
             file_list = additional_filtering(
                 file_list, additional_filters, base=self.directory
             )
-        return file_list
+        return list(file_list)
 
     def calculate_checksum(self, f: Path, hide: bool = True, algorithm: str = None) -> Hash:
         return calculate_checksum(f, algorithm)
@@ -351,7 +350,7 @@ class SSHConnector(Connector):
     def close(self):
         self.c.close()
 
-    def base_filter_sub_method(self, glob_pattern: str = "", **kwargs: Any) -> list:
+    def base_filter_sub_method(self, glob_pattern: str = "", **kwargs: Any) -> List[Path]:
         log.debug("base filter function for SSHConnector")
         log.debug("got this glob pattern:")
         log.debug(f"{glob_pattern}")
