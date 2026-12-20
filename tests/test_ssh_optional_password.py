@@ -52,7 +52,9 @@ def test_key_auth_connect_uses_key_filename_only(key_ssh_env):
 
 
 def test_password_auth_init_requires_password(password_ssh_env):
-    with pytest.raises(ValueError, match="OELEO_PASSWORD is required when use_password=True"):
+    with pytest.raises(
+        ValueError, match="OELEO_PASSWORD is required when use_password=True"
+    ):
         SSHConnector(
             directory="/tmp/remote",
             use_password=True,

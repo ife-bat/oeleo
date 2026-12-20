@@ -2,7 +2,7 @@ import datetime
 import logging
 import random
 from pathlib import Path
-from typing import Any, Optional, Protocol, Union
+from typing import Any, Protocol
 
 import peewee
 from playhouse.migrate import SqliteMigrator, migrate
@@ -66,19 +66,19 @@ def bind_filelist_model(database: peewee.Database):
 
 
 class DbHandler(Protocol):
-    db_name: Union[Path, str] = None
+    db_name: Path | str = None
 
     def initialize_db(self): ...
 
     def register(
-        self, f: Path, key: Optional[str] = None, external_name: Optional[str] = None
+        self, f: Path, key: str | None = None, external_name: str | None = None
     ): ...
 
     def is_changed(self, **checks: Any) -> bool: ...
 
     def update_record(self, external_name: Path, code: int = 1, **checks: Any): ...
 
-    def update_stat(self, size: Optional[int], mtime: Optional[float]): ...
+    def update_stat(self, size: int | None, mtime: float | None): ...
 
 
 class MockDbHandler(DbHandler):
@@ -90,7 +90,7 @@ class MockDbHandler(DbHandler):
         print("INITIALIZING DB")
 
     def register(
-        self, f: Path, key: Optional[str] = None, external_name: Optional[str] = None
+        self, f: Path, key: str | None = None, external_name: str | None = None
     ):
         print(f"REGISTERING {key or f}")
 
@@ -162,7 +162,7 @@ class SimpleDbHandler(DbHandler):
             self.db_instance.close()
 
     def register(
-        self, f: Path, key: Optional[str] = None, external_name: Optional[str] = None
+        self, f: Path, key: str | None = None, external_name: str | None = None
     ):
         """Get or create the record for a file.
 
@@ -214,9 +214,9 @@ class SimpleDbHandler(DbHandler):
         self,
         external_name: Path,
         code: int = 1,
-        size: Optional[int] = None,
-        mtime: Optional[float] = None,
-        hash_algorithm: Optional[str] = None,
+        size: int | None = None,
+        mtime: float | None = None,
+        hash_algorithm: str | None = None,
         **checks: Any,
     ):
         checksum = checks.get("checksum", None)
@@ -231,7 +231,7 @@ class SimpleDbHandler(DbHandler):
         self.record.hash_algorithm = hash_algorithm
         self.record.save()
 
-    def update_stat(self, size: Optional[int], mtime: Optional[float]):
+    def update_stat(self, size: int | None, mtime: float | None):
         """Store size and modification time without changing anything else."""
         if self.record.size == size and self.record.mtime == mtime:
             return

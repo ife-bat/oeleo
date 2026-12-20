@@ -1,11 +1,12 @@
-from collections import deque
-import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
 import os
+import time
+from collections import deque
+from collections.abc import Callable, Iterable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterable, List, Protocol, TypeVar, Union
+from typing import Any, Protocol, TypeVar
 
 from oeleo.checkers import ChecksumChecker
 from oeleo.connectors import (
@@ -14,8 +15,8 @@ from oeleo.connectors import (
     OeleoConnectionError,
     OeleoShutdown,
     OeleoTransferError,
-    SSHConnector,
     SharePointConnector,
+    SSHConnector,
 )
 from oeleo.console import console
 from oeleo.filters import relative_posix
@@ -29,7 +30,7 @@ T = TypeVar("T")
 log = logging.getLogger("oeleo")
 
 
-def resolve_reconnect(reconnect: Union[bool, None] = None) -> bool:
+def resolve_reconnect(reconnect: bool | None = None) -> bool:
     """Resolve per-file reconnect: explicit kwarg, else OELEO_RECONNECT, else False."""
     if reconnect is not None:
         return reconnect
@@ -39,7 +40,7 @@ def resolve_reconnect(reconnect: Union[bool, None] = None) -> bool:
     return to_bool(raw)
 
 
-def chunkify(file_list: Iterable[T], n: int = 10) -> Iterable[List[T]]:
+def chunkify(file_list: Iterable[T], n: int = 10) -> Iterable[list[T]]:
     """Split a file-list into chunks of size n"""
     file_list = iter(file_list)
     buffer = deque()
@@ -63,29 +64,21 @@ class WorkerBase(Protocol):
     external_connector: Connector = None
     reporter: ReporterBase = None
 
-    def connect_to_db(self):
-        ...
+    def connect_to_db(self): ...
 
-    def add_local(self, **kwargs):
-        ...
+    def add_local(self, **kwargs): ...
 
-    def filter_local(self, **kwargs):
-        ...
+    def filter_local(self, **kwargs): ...
 
-    def filter_external(self, **kwargs):
-        ...
+    def filter_external(self, **kwargs): ...
 
-    def check(self, update_db=False, force=False, **kwargs):
-        ...
+    def check(self, update_db=False, force=False, **kwargs): ...
 
-    def run(self):
-        ...
+    def run(self): ...
 
-    def close(self):
-        ...
+    def close(self): ...
 
-    def die_if_necessary(self):
-        ...
+    def die_if_necessary(self): ...
 
 
 class MockWorker(WorkerBase):
@@ -102,7 +95,7 @@ class MockWorker(WorkerBase):
         console.log("Filtering external directory")
 
     def check(self, update_db=False, force=False, **kwargs):
-        console.log("Performing a comparison between local and " "external directory")
+        console.log("Performing a comparison between local and external directory")
         console.log(f" - update-db:  {update_db}")
         console.log(f" - kwargs:  {kwargs}")
 
@@ -173,21 +166,23 @@ class Worker(WorkerBase):
     reporter: ReporterBase = field(default_factory=Reporter)
     external_name_generator: Callable[[Any, Path], Path] = field(default=None)
     reconnect: bool = False
-    file_names: List[Path] = field(init=False, default_factory=list)
+    file_names: list[Path] = field(init=False, default_factory=list)
     subdirs: bool = False
     external_subdirs: bool = False
     verify: bool = True
     quick_check: bool = True
     min_file_age: float = 0.0
     transfer_log: Any = None
-    _external_name: Union[Path, str] = field(init=False, default="")
+    _external_name: Path | str = field(init=False, default="")
     _status: dict = field(init=False, default_factory=dict)
 
     def __post_init__(self):
         if self.dry_run:
             log.debug("DRY RUN")
             self.bookkeeper = MockDbHandler()
-        if self.transfer_log is not None and not isinstance(self.transfer_log, TransferLog):
+        if self.transfer_log is not None and not isinstance(
+            self.transfer_log, TransferLog
+        ):
             self.transfer_log = TransferLog(self.transfer_log)
         self._claimed_external_names = {}
         self.external_connector.connect()
@@ -206,7 +201,7 @@ class Worker(WorkerBase):
         self.bookkeeper.initialize_db()
         log.debug(f"Connecting to db -> '{self.bookkeeper.db_name}' DONE")
 
-    def add_local(self, local_files: Iterable[Path]) -> List[Path]:
+    def add_local(self, local_files: Iterable[Path]) -> list[Path]:
         """Add the files that should be processed.
 
         Any iterable works (list, tuple, generator). It is stored as a list,
@@ -219,7 +214,7 @@ class Worker(WorkerBase):
         log.debug(f"Adding {len(local_files)} files to the worker")
         return local_files
 
-    def filter_local(self, **kwargs) -> List[Path]:
+    def filter_local(self, **kwargs) -> list[Path]:
         """Selects the files that should be processed through filtering."""
         self.status = ("state", "filter-local")
         self.status = ("filtered_once", True)
@@ -233,7 +228,7 @@ class Worker(WorkerBase):
 
         return local_files
 
-    def filter_external(self, **kwargs) -> List[Path]:
+    def filter_external(self, **kwargs) -> list[Path]:
         """Filter for external files that correspond to local ones."""
         self.status = ("state", "filter-external")
         external_files = self.external_connector.base_filter_sub_method(
@@ -519,7 +514,9 @@ class Worker(WorkerBase):
             return False
         if calculate_checksum(f, old_algorithm) != old_checksum:
             return False
-        log.debug(f"{f}: unchanged; upgrading checksum {old_algorithm} -> {self.hash_algorithm}")
+        log.debug(
+            f"{f}: unchanged; upgrading checksum {old_algorithm} -> {self.hash_algorithm}"
+        )
         self.bookkeeper.update_record(
             record.external_name or self.external_name,
             code=1,
@@ -752,13 +749,13 @@ def simple_worker(
     reporter=None,
     include_subdirs=False,
     external_subdirs=False,
-    reconnect: Union[bool, None] = None,
+    reconnect: bool | None = None,
     hash_algorithm: str = None,
-    verify: Union[bool, None] = None,
-    quick_check: Union[bool, None] = None,
-    min_file_age: Union[float, None] = None,
-    transfer_log: Union[str, Path, None] = None,
-    copy_tool: Union[str, None] = None,
+    verify: bool | None = None,
+    quick_check: bool | None = None,
+    min_file_age: float | None = None,
+    transfer_log: str | Path | None = None,
+    copy_tool: str | None = None,
 ):
     """Create a Worker for copying files locally.
 
@@ -815,15 +812,17 @@ def simple_worker(
         reconnect=resolve_reconnect(reconnect),
         subdirs=include_subdirs,
         external_subdirs=external_subdirs,
-        **_common_options(hash_algorithm, verify, quick_check, min_file_age, transfer_log),
+        **_common_options(
+            hash_algorithm, verify, quick_check, min_file_age, transfer_log
+        ),
     )
     return worker
 
 
 def ssh_worker(
-    base_directory_from: Union[str, None, Path] = None,
-    base_directory_to: Union[str, None, Path] = None,
-    db_name: Union[str, None] = None,
+    base_directory_from: str | None | Path = None,
+    base_directory_to: str | None | Path = None,
+    db_name: str | None = None,
     extension: str = None,
     use_password: bool = False,
     dry_run: bool = False,
@@ -831,13 +830,13 @@ def ssh_worker(
     is_posix: bool = True,
     include_subdirs: bool = False,
     external_subdirs: bool = False,
-    reconnect: Union[bool, None] = None,
+    reconnect: bool | None = None,
     hash_algorithm: str = None,
-    verify: Union[bool, None] = None,
-    quick_check: Union[bool, None] = None,
-    min_file_age: Union[float, None] = None,
-    transfer_log: Union[str, Path, None] = None,
-    copy_tool: Union[str, None] = None,
+    verify: bool | None = None,
+    quick_check: bool | None = None,
+    min_file_age: float | None = None,
+    transfer_log: str | Path | None = None,
+    copy_tool: str | None = None,
 ):
     """Create a Worker with SSHConnector.
 
@@ -893,29 +892,31 @@ def ssh_worker(
         reconnect=resolve_reconnect(reconnect),
         subdirs=include_subdirs,
         external_subdirs=external_subdirs,
-        **_common_options(hash_algorithm, verify, quick_check, min_file_age, transfer_log),
+        **_common_options(
+            hash_algorithm, verify, quick_check, min_file_age, transfer_log
+        ),
     )
     return worker
 
 
 def sharepoint_worker(
-    base_directory_from: Union[Path, None] = None,
-    url: Union[str, None] = None,
-    sitename: Union[str, None] = None,
-    doc_library_to: Union[str, None] = None,
-    db_name: Union[str, None] = None,
+    base_directory_from: Path | None = None,
+    url: str | None = None,
+    sitename: str | None = None,
+    doc_library_to: str | None = None,
+    db_name: str | None = None,
     extension: str = None,
     reporter: ReporterBase = None,
     dry_run: bool = False,
-    reconnect: Union[bool, None] = None,
+    reconnect: bool | None = None,
     include_subdirs: bool = False,
     external_subdirs: bool = False,
     hash_algorithm: str = None,
-    verify: Union[bool, None] = None,
-    quick_check: Union[bool, None] = None,
-    min_file_age: Union[float, None] = None,
-    transfer_log: Union[str, Path, None] = None,
-    copy_tool: Union[str, None] = None,  # accepted for symmetry; Graph uploads only
+    verify: bool | None = None,
+    quick_check: bool | None = None,
+    min_file_age: float | None = None,
+    transfer_log: str | Path | None = None,
+    copy_tool: str | None = None,  # accepted for symmetry; Graph uploads only
 ):
     """Create a Worker with SharePointConnector (Microsoft Graph, modern auth).
 
@@ -962,7 +963,9 @@ def sharepoint_worker(
     reporter = reporter or Reporter()
     log.debug("<SharePoint Worker created>")
     log.debug(f"from: {local_connector.directory}")
-    log.debug(f"to  : {external_connector.url} {external_connector.library}/{external_connector.directory}")
+    log.debug(
+        f"to  : {external_connector.url} {external_connector.library}/{external_connector.directory}"
+    )
 
     worker = Worker(
         local_connector=local_connector,
@@ -974,7 +977,9 @@ def sharepoint_worker(
         reconnect=resolve_reconnect(reconnect),
         subdirs=include_subdirs,
         external_subdirs=external_subdirs,
-        **_common_options(hash_algorithm, verify, quick_check, min_file_age, transfer_log),
+        **_common_options(
+            hash_algorithm, verify, quick_check, min_file_age, transfer_log
+        ),
     )
     return worker
 

@@ -33,7 +33,7 @@ import logging
 import os
 import time
 from pathlib import Path, PurePosixPath
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
 from oeleo.errors import OeleoConnectionError, OeleoTransferError
@@ -94,8 +94,8 @@ class GraphAuth:
         self,
         tenant_id: str,
         client_id: str,
-        client_secret: Optional[str] = None,
-        token_cache: Optional[Path] = None,
+        client_secret: str | None = None,
+        token_cache: Path | None = None,
         notify=None,
     ):
         use_system_certificates()  # before msal/requests open connections
@@ -244,7 +244,7 @@ class SharePointConnector:
             time.sleep(min(wait, 60))
         return response
 
-    def _json(self, method: str, url: str, **kwargs) -> Dict[str, Any]:
+    def _json(self, method: str, url: str, **kwargs) -> dict[str, Any]:
         response = self._request(method, url, **kwargs)
         if response.status_code >= 400:
             raise OeleoConnectionError(
@@ -300,7 +300,7 @@ class SharePointConnector:
         except Exception as e:
             raise OeleoConnectionError("SharePoint destination not available") from e
 
-    def _children(self, folder) -> List[Dict[str, Any]]:
+    def _children(self, folder) -> list[dict[str, Any]]:
         items = []
         url = self._item_url(folder) + "/children"
         while url:
@@ -316,7 +316,7 @@ class SharePointConnector:
             url = data.get("@odata.nextLink")
         return items
 
-    def base_filter_sub_method(self, glob_pattern="", **kwargs) -> List[PurePosixPath]:
+    def base_filter_sub_method(self, glob_pattern="", **kwargs) -> list[PurePosixPath]:
         if self.drive_id is None:
             self.connect()
         patterns = (

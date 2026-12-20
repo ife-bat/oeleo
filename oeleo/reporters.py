@@ -1,31 +1,29 @@
-from contextlib import contextmanager
-from datetime import datetime
 import logging
 import os
-from typing import Protocol, Any
-import time
-from math import ceil
-import warnings
-import sys
 import subprocess
+import sys
+import time
+from contextlib import contextmanager
+from datetime import datetime
 from threading import Thread
+from typing import Any, Protocol
 
 try:
-    from PIL import Image, ImageDraw
     import pystray
+    from PIL import Image, ImageDraw
 except ImportError:
     Image = None
     ImageDraw = None
     pystray = None
 
 try:
-    from rich.progress import TextColumn, SpinnerColumn
     from rich.progress import Progress as RichProgress
+    from rich.progress import SpinnerColumn, TextColumn
 except ImportError:  # rich is optional: progress display is then skipped
     TextColumn = SpinnerColumn = RichProgress = None
 
-from oeleo.utils import start_logger, get_log_path
 from oeleo.console import simple_console
+from oeleo.utils import get_log_path
 
 # used for same_line reporting in Reporter.report
 NOT_LOGGED = ["\n", "\r", "\r\n", "", " ", " .", ".", "-", "o", "v", "!"]
@@ -60,26 +58,19 @@ def create_icon(width, height, color1, color2):
 class NullProgress:
     """A progress tracker that does nothing at all."""
 
-    def __init__(self, *args, **kwargs):
-        ...
+    def __init__(self, *args, **kwargs): ...
 
-    def __enter__(self):
-        ...
+    def __enter__(self): ...
 
-    def __exit__(self, *args, **kwargs):
-        ...
+    def __exit__(self, *args, **kwargs): ...
 
-    def update(self, *args, **kwargs):
-        ...
+    def update(self, *args, **kwargs): ...
 
-    def close(self, *args, **kwargs):
-        ...
+    def close(self, *args, **kwargs): ...
 
-    def add_task(self, *args, **kwargs):
-        ...
+    def add_task(self, *args, **kwargs): ...
 
-    def remove_task(self, *args, **kwargs):
-        ...
+    def remove_task(self, *args, **kwargs): ...
 
 
 class ReporterBase(Protocol):
@@ -94,26 +85,19 @@ class ReporterBase(Protocol):
 
     Progress: Any = NullProgress
 
-    def report(self, status, events=None, same_line=False, replace_line=False):
-        ...
+    def report(self, status, events=None, same_line=False, replace_line=False): ...
 
-    def status(self, status: str):
-        ...
+    def status(self, status: str): ...
 
-    def clear(self):
-        ...
+    def clear(self): ...
 
-    def close(self):
-        ...
+    def close(self): ...
 
-    def should_die(self) -> bool:
-        ...
+    def should_die(self) -> bool: ...
 
-    def request_force_run(self):
-        ...
+    def request_force_run(self): ...
 
-    def consume_force_run(self) -> bool:
-        ...
+    def consume_force_run(self) -> bool: ...
 
     def notify(self, status: str, title: str = None):
         pass
@@ -406,7 +390,7 @@ class Reporter(ReporterBase):
         )
         try:
             yield p
-        except Exception as e:
+        except Exception:
             print("*")
         finally:
             p.__exit__(None, None, None)
@@ -446,7 +430,7 @@ def check_reporter():
     reporter.report("check")
     with reporter.progress() as progress:
         task = progress.add_task("task", total=None)
-        for i in range(20):
+        for _ in range(20):
             time.sleep(0.1)
         progress.remove_task(task)
 

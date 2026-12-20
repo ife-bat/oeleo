@@ -28,8 +28,8 @@ import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path, PureWindowsPath
-from typing import List, Optional, Sequence
 
 log = logging.getLogger("oeleo")
 
@@ -44,7 +44,7 @@ TOOL_TIMEOUT_SECONDS = 6 * 3600
 RSYNC_IO_TIMEOUT_SECONDS = 300
 
 
-def resolve_copy_tool(value: Optional[str] = None) -> str:
+def resolve_copy_tool(value: str | None = None) -> str:
     """Return the copy-tool setting: argument, then OELEO_COPY_TOOL, then 'auto'."""
     value = (value or os.environ.get("OELEO_COPY_TOOL") or "auto").lower()
     if value not in COPY_TOOLS:
@@ -54,7 +54,7 @@ def resolve_copy_tool(value: Optional[str] = None) -> str:
     return value
 
 
-def find_tool(name: str) -> Optional[str]:
+def find_tool(name: str) -> str | None:
     """Return the full path of an executable on PATH, or None."""
     return shutil.which(name)
 
@@ -80,8 +80,7 @@ def _run(
     log.debug(f"running: {shlex.join(cmd)}")
     return subprocess.run(
         list(cmd),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
         timeout=timeout,
     )
@@ -179,8 +178,8 @@ def rsync_source_path(path: Path) -> str:
 
 
 def build_ssh_command(
-    host: str, key_filename: Optional[str] = None, extra_ssh_args: Sequence[str] = ()
-) -> List[str]:
+    host: str, key_filename: str | None = None, extra_ssh_args: Sequence[str] = ()
+) -> list[str]:
     """ssh command used by rsync.
 
     The server's host key must already be in OpenSSH's ``known_hosts``
@@ -220,10 +219,10 @@ def build_rsync_command(
     remote_path: str,
     username: str,
     host: str,
-    key_filename: Optional[str] = None,
+    key_filename: str | None = None,
     extra_ssh_args: Sequence[str] = (),
     extra_rsync_args: Sequence[str] = (),
-) -> List[str]:
+) -> list[str]:
     """Build the rsync command for copying one file to ``user@host:remote_path``."""
     hostname, port = split_host_port(host)
     ssh_cmd = build_ssh_command(host, key_filename, extra_ssh_args)
@@ -253,7 +252,7 @@ def rsync_copy(cmd: Sequence[str]) -> bool:
     return True
 
 
-def env_args(name: str) -> List[str]:
+def env_args(name: str) -> list[str]:
     """Split extra command-line arguments from an environment variable."""
     raw = os.environ.get(name, "")
     return shlex.split(raw) if raw else []

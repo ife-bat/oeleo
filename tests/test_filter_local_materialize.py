@@ -5,7 +5,9 @@ from unittest.mock import MagicMock, patch
 from oeleo.workers import simple_worker
 
 
-def test_filter_local_materializes_generator(db_tmp_path, local_tmp_path, external_tmp_path):
+def test_filter_local_materializes_generator(
+    db_tmp_path, local_tmp_path, external_tmp_path
+):
     worker = simple_worker(
         db_name=db_tmp_path,
         base_directory_from=local_tmp_path,

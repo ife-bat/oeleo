@@ -5,11 +5,15 @@ import shlex
 import sys
 import time
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, List, Protocol
+from typing import Any, Protocol
 
 from oeleo import tools
-from oeleo.errors import OeleoConnectionError, OeleoShutdown, OeleoTransferError
-from oeleo.filters import base_filter, additional_filtering
+from oeleo.errors import (
+    OeleoConnectionError,
+    OeleoShutdown,  # noqa: F401  (re-exported: older scripts import it from here)
+    OeleoTransferError,
+)
+from oeleo.filters import additional_filtering, base_filter
 from oeleo.movers import atomic_copy
 from oeleo.utils import calculate_checksum, resolve_hash_algorithm
 
@@ -54,25 +58,23 @@ class Connector(Protocol):
     is_local = True
     include_subdirs = False
 
-    def connect(self, **kwargs) -> None:
-        ...
+    def connect(self, **kwargs) -> None: ...
 
     def reconnect(self, **kwargs) -> None:
         self.close()
         self.connect()
 
-    def close(self) -> None:
-        ...
+    def close(self) -> None: ...
 
-    def base_filter_sub_method(self, glob_pattern: str = "*", **kwargs) -> List[Path]:
+    def base_filter_sub_method(self, glob_pattern: str = "*", **kwargs) -> list[Path]:
         """List the matching files. Returns a list, so it can be looped over more than once."""
         ...
 
-    def calculate_checksum(self, f: Path, hide: bool = True, algorithm: str = None) -> Hash:
-        ...
+    def calculate_checksum(
+        self, f: Path, hide: bool = True, algorithm: str = None
+    ) -> Hash: ...
 
-    def move_func(self, path: Path, to: Path, *args, **kwargs) -> bool:
-        ...
+    def move_func(self, path: Path, to: Path, *args, **kwargs) -> bool: ...
 
     def ensure_connection(self) -> None:
         """Raise OeleoConnectionError if the destination is unreachable."""
@@ -111,14 +113,10 @@ class LocalConnector(Connector):
         path = Path(self.directory)
         try:
             if not path.exists() or not path.is_dir():
-                raise OeleoConnectionError(
-                    f"Local destination not available: {path}"
-                )
+                raise OeleoConnectionError(f"Local destination not available: {path}")
             path.stat()
             if not os.access(path, os.R_OK | os.X_OK):
-                raise OeleoConnectionError(
-                    f"Local destination not accessible: {path}"
-                )
+                raise OeleoConnectionError(f"Local destination not accessible: {path}")
         except OeleoConnectionError:
             raise
         except OSError as e:
@@ -128,7 +126,7 @@ class LocalConnector(Connector):
 
     def base_filter_sub_method(
         self, glob_pattern: str = "*", **kwargs
-    ) -> List[Path]:  # RENAME TO enquire
+    ) -> list[Path]:  # RENAME TO enquire
         log.debug("base filter function for LocalConnector")
         log.debug(f"{self.directory}")
         log.debug(f"{self.include_subdirs=}")
@@ -148,7 +146,9 @@ class LocalConnector(Connector):
             )
         return list(file_list)
 
-    def calculate_checksum(self, f: Path, hide: bool = True, algorithm: str = None) -> Hash:
+    def calculate_checksum(
+        self, f: Path, hide: bool = True, algorithm: str = None
+    ) -> Hash:
         return calculate_checksum(f, algorithm)
 
     @property
@@ -285,12 +285,12 @@ class SSHConnector(Connector):
             self.close()
         except Exception as e:
             log.debug(f"Got an exception during closing connection: {e}")
-            raise OeleoConnectionError("Could not close connection")
+            raise OeleoConnectionError("Could not close connection") from e
         try:
             self.connect()
         except Exception as e:
             log.debug(f"Got an exception during connecting: {e}")
-            raise OeleoConnectionError("Could not connect")
+            raise OeleoConnectionError("Could not connect") from e
 
     def ensure_connection(self) -> None:
         if self.c is None:
@@ -350,7 +350,9 @@ class SSHConnector(Connector):
     def close(self):
         self.c.close()
 
-    def base_filter_sub_method(self, glob_pattern: str = "", **kwargs: Any) -> List[Path]:
+    def base_filter_sub_method(
+        self, glob_pattern: str = "", **kwargs: Any
+    ) -> list[Path]:
         log.debug("base filter function for SSHConnector")
         log.debug("got this glob pattern:")
         log.debug(f"{glob_pattern}")
@@ -433,9 +435,7 @@ class SSHConnector(Connector):
             raise
         except Exception as e:
             log.debug(f"Encountered an exception from fabric during checksum: {e}")
-            raise OeleoTransferError(
-                f"Failed to calculate checksum for {f}"
-            ) from e
+            raise OeleoTransferError(f"Failed to calculate checksum for {f}") from e
 
         if not result.ok:
             raise OeleoTransferError(f"Failed to calculate checksum for {f}")
@@ -532,11 +532,11 @@ class SSHConnector(Connector):
         sftp = self.c.sftp()
         try:
             sftp.posix_rename(str(tmp), str(to))
-        except IOError:
+        except OSError:
             # Server without the posix-rename extension (e.g. Windows OpenSSH).
             try:
                 sftp.remove(str(to))
-            except IOError:
+            except OSError:
                 pass
             sftp.rename(str(tmp), str(to))
 
@@ -562,7 +562,7 @@ class SSHConnector(Connector):
                 return True
             except Exception as e:
                 log.debug(f"Got an exception during moving file: {e}")
-                log.debug(f"Retrying {i+1}/{CONNECTION_RETRIES}")
+                log.debug(f"Retrying {i + 1}/{CONNECTION_RETRIES}")
                 exceptions.append(str(e))
                 time.sleep(1)
                 self.reconnect()

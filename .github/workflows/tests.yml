@@ -6,6 +6,24 @@ on:
   pull_request:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install dependencies
+        run: uv sync --all-packages --extra ssh --extra sharepoint --extra rich --extra watch
+
+      - name: Ruff (lint)
+        run: uv run ruff check oeleo packages/oeleo-app/src tests packages/oeleo-app/tests
+
+      - name: Ruff (format)
+        run: uv run ruff format --check oeleo packages/oeleo-app/src tests packages/oeleo-app/tests
+
   unit:
     runs-on: ubuntu-latest
     steps:

@@ -31,8 +31,8 @@ import logging
 import os
 import sys
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Dict, Mapping, Optional, Union
 
 log = logging.getLogger("oeleo")
 
@@ -50,8 +50,8 @@ SECRET_MARKERS = ("PASSWORD", "SECRET")
 # Not settings: never copied into a config file.
 _NOT_SETTINGS = {CONFIG_ENV_VAR}
 
-PathLike = Union[str, Path]
-Config = Dict[str, Dict[str, object]]
+PathLike = str | Path
+Config = dict[str, dict[str, object]]
 
 
 def is_secret(env_name: str) -> bool:
@@ -67,7 +67,7 @@ def user_config_path() -> Path:
     return base / "oeleo" / CONFIG_FILE_NAME
 
 
-def find_config(path: Optional[PathLike] = None) -> Optional[Path]:
+def find_config(path: PathLike | None = None) -> Path | None:
     """Return the config file to use, or None if there is none.
 
     Order: ``path`` if given, then ``$OELEO_CONFIG``, then ``./oeleo.toml``,
@@ -123,7 +123,7 @@ def _to_env_value(value) -> str:
     return str(value)
 
 
-def config_to_env(config: Config) -> Dict[str, str]:
+def config_to_env(config: Config) -> dict[str, str]:
     """Turn a config into environment variable names and string values."""
     env = {}
     for section, table in config.items():
@@ -134,7 +134,7 @@ def config_to_env(config: Config) -> Dict[str, str]:
 
 
 def env_to_config(
-    env: Optional[Mapping[str, str]] = None, include_secrets: bool = False
+    env: Mapping[str, str] | None = None, include_secrets: bool = False
 ) -> Config:
     """Collect OELEO_* and OA_* variables into a config (values stay text)."""
     env = os.environ if env is None else env
@@ -151,8 +151,8 @@ def env_to_config(
 
 
 def load_env_file(
-    env_file: Optional[PathLike] = None, config: Optional[PathLike] = None
-) -> Optional[Path]:
+    env_file: PathLike | None = None, config: PathLike | None = None
+) -> Path | None:
     """Load a ``.env`` file the safe way for the command line and the GUI.
 
     - ``env_file`` given: load exactly that file.
@@ -187,9 +187,7 @@ def load_env_file(
     return path
 
 
-def apply_config(
-    path: Optional[PathLike] = None, override: bool = False
-) -> Optional[Path]:
+def apply_config(path: PathLike | None = None, override: bool = False) -> Path | None:
     """Load the config file into ``os.environ``.
 
     Variables that are already set are kept unless ``override`` is true.
@@ -245,7 +243,7 @@ def write_config(config: Config, path: PathLike) -> Path:
     return path
 
 
-def current_settings(mask_secrets: bool = True) -> Dict[str, str]:
+def current_settings(mask_secrets: bool = True) -> dict[str, str]:
     """The OELEO_* and OA_* variables in effect now (secrets masked)."""
     settings = {}
     for name in sorted(os.environ):

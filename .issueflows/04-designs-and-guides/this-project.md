@@ -12,7 +12,7 @@
 - **Core deps:** peewee, python-dotenv, rich, Fabric, msal, requests; optional `watchdog` (`[watch]`) and `pystray` + `watchdog` (`[all]`).
 - **App packaging:** PyInstaller (`oeleo_runner.spec`, `examples/legacy_tray_app/oa.pyw`, legacy), `auto-py-to-exe` as a dev helper.
 - **External services:** SSH servers (Fabric/paramiko); Microsoft SharePoint (Microsoft Graph + MSAL, `oeleo/sharepoint.py`); optional local `rsync`/`robocopy` (`oeleo/tools.py`); local Docker OpenSSH for integration tests.
-- **Quality tools (dev):** pytest, black, isort, nox (legacy pack session). No mypy/ruff configured yet.
+- **Quality tools (dev):** pytest, pytest-cov, ruff (lint + format, replaces black/isort), mypy; all run in CI (`lint` job in `.github/workflows/tests.yml`). nox (legacy pack session).
 
 ## How to run / test
 

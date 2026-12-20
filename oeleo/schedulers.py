@@ -2,8 +2,7 @@ import atexit
 import logging
 import time
 from datetime import datetime, timedelta
-from typing import Protocol, Union, Any
-import warnings
+from typing import Any, Protocol
 
 from oeleo.errors import OeleoConnectionError, OeleoShutdown
 from oeleo.watchers import make_watcher
@@ -21,14 +20,11 @@ class SchedulerBase(Protocol):
     update_db: bool = True
     force: bool = False
 
-    def _setup(self):
-        ...
+    def _setup(self): ...
 
-    def start(self):
-        ...
+    def start(self): ...
 
-    def _update_db(self):
-        ...
+    def _update_db(self): ...
 
     # consider adding a close_all or clean_up method
 
@@ -150,9 +146,7 @@ class SimpleScheduler(SchedulerBase):
                     break
                 if self.worker.reporter.consume_force_run():
                     log.debug("Force run requested; breaking sleep early")
-                    self.worker.reporter.update_metadata(
-                        next_run_at=datetime.now()
-                    )
+                    self.worker.reporter.update_metadata(next_run_at=datetime.now())
                     break
                 used_time = (datetime.now() - self._last_run).total_seconds()
                 log.debug(f"slept for {used_time} s of {self.run_interval_time} s")

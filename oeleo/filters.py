@@ -1,42 +1,43 @@
 import fnmatch
 import logging
+import os
+from collections.abc import Callable, Generator, Iterable
 from datetime import datetime
 from functools import partial
-import os
 from pathlib import Path
-from typing import Any, Generator, Iterable, Union, Callable, List
+from typing import Any
 
 log = logging.getLogger("oeleo")
 
 
-def filter_on_startswith(path: Union[Path, str], value: Union[str, List[str]]):
+def filter_on_startswith(path: Path | str, value: str | list[str]):
     n = os.path.basename(path)
     v = value if isinstance(value, list) else [value]
     return any(n.startswith(vv) for vv in v)
 
 
-def filter_on_contains(path: Union[Path, str], value: Union[str, List[str]]):
+def filter_on_contains(path: Path | str, value: str | list[str]):
     n = os.path.basename(path)
     v = value if isinstance(value, list) else [value]
     return any(vv in n for vv in v)
 
 
-def filter_on_not_contains(path: Union[Path, str], value: Union[str, List[str]]):
+def filter_on_not_contains(path: Path | str, value: str | list[str]):
     n = os.path.basename(path)
     v = value if isinstance(value, list) else [value]
     return not any(vv in n for vv in v)
 
 
-def filter_on_excluded(path: Union[Path, str], value: List[str]):
+def filter_on_excluded(path: Path | str, value: list[str]):
     n = os.path.basename(path)
     return not any(v == n for v in value)
 
 
-def filter_on_callable(path: Union[Path, str], f: Callable):
+def filter_on_callable(path: Path | str, f: Callable):
     return f(os.path.basename(path))
 
 
-def filter_on_not_before(path: Union[Path, str], value: datetime):
+def filter_on_not_before(path: Path | str, value: datetime):
     st = os.stat(path)
     sdt = datetime.fromtimestamp(st.st_mtime)
     if sdt >= value:
@@ -45,7 +46,7 @@ def filter_on_not_before(path: Union[Path, str], value: datetime):
         return False
 
 
-def filter_on_not_after(path: Union[Path, str], value: datetime):
+def filter_on_not_after(path: Path | str, value: datetime):
     st = os.stat(path)
     sdt = datetime.fromtimestamp(st.st_mtime)
     if sdt <= value:
@@ -54,7 +55,7 @@ def filter_on_not_after(path: Union[Path, str], value: datetime):
         return False
 
 
-def relative_posix(path: Union[Path, str], base: Union[Path, str, None] = None) -> str:
+def relative_posix(path: Path | str, base: Path | str | None = None) -> str:
     """Path relative to ``base`` in POSIX form, or the full POSIX path if not below it."""
     path = Path(path)
     if base is not None:
@@ -120,7 +121,7 @@ def base_filter(
     extension: str = None,
     additional_filters: Iterable[FilterTuple] = None,
     base_filter_func: Any = None,
-) -> Union[Generator[Path, None, None], Iterable[Path]]:
+) -> Generator[Path, None, None] | Iterable[Path]:
     """Simple directory content filter - cannot be used for ssh"""
 
     if base_filter_func is None:
@@ -139,9 +140,9 @@ def base_filter(
 
 
 def additional_filtering(
-    file_list: Iterable[Union[Path, str]],
+    file_list: Iterable[Path | str],
     additional_filters: Iterable[FilterTuple] = None,
-    base: Union[Path, str, None] = None,
+    base: Path | str | None = None,
 ) -> Iterable:
     """Apply named filters. ``base`` is the source folder, used by the path_* filters."""
     for filter_name, filter_val in additional_filters:
@@ -182,7 +183,7 @@ def main():
     print("This is what I got after filtering:")
     for n, f in enumerate(g):
         st_mtime = datetime.fromtimestamp(f.stat().st_mtime)
-        print(f"{n+1}: {f} {st_mtime}")
+        print(f"{n + 1}: {f} {st_mtime}")
 
 
 if __name__ == "__main__":

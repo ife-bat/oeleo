@@ -225,7 +225,9 @@ def test_ssh_rsync_copy_and_delta_update(ssh_key_remote_dir, tmp_path):
     connector.connect()
     try:
         if connector.active_tool != "rsync":
-            pytest.skip("rsync not usable: missing on the server or host key not in known_hosts")
+            pytest.skip(
+                "rsync not usable: missing on the server or host key not in known_hosts"
+            )
         local_file = tmp_path / "growing file.res"
         local_file.write_bytes(b"0123456789" * 100_000)
         remote_file = PurePosixPath(ssh_key_remote_dir) / "rs" / "growing file.res"
@@ -237,7 +239,9 @@ def test_ssh_rsync_copy_and_delta_update(ssh_key_remote_dir, tmp_path):
 
         from oeleo.utils import calculate_checksum
 
-        assert connector.calculate_checksum(remote_file) == calculate_checksum(local_file)
+        assert connector.calculate_checksum(remote_file) == calculate_checksum(
+            local_file
+        )
         listing = connector._list_content("*", max_depth=None, hide=True)
         assert not any(".oeleo" in line for line in listing)
     finally:
@@ -245,7 +249,9 @@ def test_ssh_rsync_copy_and_delta_update(ssh_key_remote_dir, tmp_path):
 
 
 @pytest.mark.ssh
-def test_ssh_worker_end_to_end_with_subdirs_verify_and_log(ssh_key_remote_dir, tmp_path):
+def test_ssh_worker_end_to_end_with_subdirs_verify_and_log(
+    ssh_key_remote_dir, tmp_path
+):
     from oeleo.transferlog import verify_transfer_log
     from oeleo.workers import ssh_worker
 

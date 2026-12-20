@@ -3,12 +3,9 @@ import hashlib
 import io
 import json
 import logging
+import os
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-import os
-
-import dotenv
-import peewee
 
 from oeleo.models import SimpleDbHandler
 
@@ -47,7 +44,9 @@ def resolve_hash_algorithm(algorithm: str = None) -> str:
 
     Order: explicit argument, then ``OELEO_HASH_ALGORITHM``, then ``sha256``.
     """
-    algorithm = algorithm or os.environ.get("OELEO_HASH_ALGORITHM") or DEFAULT_HASH_ALGORITHM
+    algorithm = (
+        algorithm or os.environ.get("OELEO_HASH_ALGORITHM") or DEFAULT_HASH_ALGORITHM
+    )
     algorithm = algorithm.lower()
     if algorithm not in SUPPORTED_HASH_ALGORITHMS:
         raise ValueError(

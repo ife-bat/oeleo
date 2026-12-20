@@ -21,7 +21,6 @@ import logging
 import os
 import socket
 from pathlib import Path
-from typing import List, Tuple, Union
 
 log = logging.getLogger("oeleo")
 
@@ -42,7 +41,7 @@ def _safe_user() -> str:
 class TransferLog:
     """Append transfer records to a JSON-lines file with a SHA-256 hash chain."""
 
-    def __init__(self, path: Union[str, Path]):
+    def __init__(self, path: str | Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._prev_hash = self._last_hash()
@@ -53,7 +52,7 @@ class TransferLog:
         if not self.path.exists():
             return GENESIS_HASH
         last = None
-        with open(self.path, "r", encoding="utf-8") as f:
+        with open(self.path, encoding="utf-8") as f:
             for line in f:
                 line = line.rstrip("\n")
                 if line:
@@ -63,7 +62,7 @@ class TransferLog:
     def append(self, **fields) -> dict:
         """Write one entry and return it (including ``prev_hash``)."""
         entry = {
-            "time": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "time": datetime.datetime.now(datetime.UTC).isoformat(),
             "host": self._host,
             "user": self._user,
             **{
@@ -81,7 +80,7 @@ class TransferLog:
         return entry
 
 
-def verify_transfer_log(path: Union[str, Path]) -> Tuple[bool, List[str]]:
+def verify_transfer_log(path: str | Path) -> tuple[bool, list[str]]:
     """Check the hash chain of a transfer log.
 
     Returns ``(ok, problems)`` where ``problems`` names each line number whose
@@ -89,7 +88,7 @@ def verify_transfer_log(path: Union[str, Path]) -> Tuple[bool, List[str]]:
     """
     problems = []
     prev = GENESIS_HASH
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         for number, line in enumerate(f, start=1):
             line = line.rstrip("\n")
             if not line:

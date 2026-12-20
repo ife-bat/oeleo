@@ -1,7 +1,7 @@
 import logging
+import os
 import random
 import shutil
-import os
 from pathlib import Path
 
 from oeleo.tools import temporary_name
@@ -46,7 +46,7 @@ def mock_mover(path: Path, to: Path, *args, **kwargs):
 def simple_recursive_mover(path: Path, to: Path, *args, **kwargs) -> bool:
     try:
         if path.is_dir():
-            raise IOError("DIRECTORY")
+            raise OSError("DIRECTORY")
         f_dir = to.parent
         if not f_dir.exists():
             os.makedirs(f_dir)
