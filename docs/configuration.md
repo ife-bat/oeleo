@@ -118,6 +118,8 @@ Every factory (`simple_worker`, `ssh_worker`, `sharepoint_worker`) also accepts 
 - `OELEO_PASSWORD`: SSH password (used when connecting with password).
 - `OELEO_KEY_FILENAME`: SSH private key path (used when connecting with key-pair).
 
+Key-pair login is used when `OELEO_KEY_FILENAME` is set; otherwise password login when `OELEO_PASSWORD` is set (for the installed scheduled task, put it in `config\secrets.env`).
+
 ### SharePoint connector settings
 
 oeleo talks to SharePoint through Microsoft Graph with MSAL (modern authentication). Password login through SharePlum was removed in v0.8.

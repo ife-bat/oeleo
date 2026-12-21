@@ -747,12 +747,26 @@ def simple_worker(
     return worker
 
 
+def _resolve_use_password(use_password: bool | None) -> bool:
+    """Password or key login for SSH when the caller did not say.
+
+    Key login when OELEO_KEY_FILENAME is set, password login when only
+    OELEO_PASSWORD is set (so the CLI and the scheduled task can use a
+    password from secrets.env), otherwise key login.
+    """
+    if use_password is not None:
+        return use_password
+    if os.environ.get("OELEO_KEY_FILENAME"):
+        return False
+    return bool(os.environ.get("OELEO_PASSWORD"))
+
+
 def ssh_worker(
     base_directory_from: str | None | Path = None,
     base_directory_to: str | None | Path = None,
     db_name: str | None = None,
     extension: str | None = None,
-    use_password: bool = False,
+    use_password: bool | None = None,
     dry_run: bool = False,
     reporter: ReporterBase | None = None,
     is_posix: bool = True,
@@ -774,7 +788,9 @@ def ssh_worker(
         db_name: name of the database.
         dry_run: set to True if you would like to run without updating or moving anything.
         extension: file extension to filter on (for example '.csv').
-        use_password: set to True if you want to connect using a password instead of key-pair.
+        use_password: True for password login (OELEO_PASSWORD), False for key-pair
+            login (OELEO_KEY_FILENAME). None (default): key-pair if
+            OELEO_KEY_FILENAME is set, else password if OELEO_PASSWORD is set.
         is_posix: make external path (base_directory_to) a PurePosixPath.
         reporter: reporter to use. If None, a default reporter will be used.
         include_subdirs: include subdirectories when filtering local files.
@@ -797,7 +813,7 @@ def ssh_worker(
     )
     external_connector = SSHConnector(
         directory=base_directory_to,
-        use_password=use_password,
+        use_password=_resolve_use_password(use_password),
         is_posix=is_posix,
         include_subdirs=external_subdirs,
         copy_tool=copy_tool,
