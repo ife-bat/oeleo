@@ -16,6 +16,8 @@ param(
     [string]$AllowedIp,
     # Keep internet on the lab PC (like a lab PC that has internet).
     [switch]$Online,
+    # Lab password; asked for when not given.
+    [securestring]$Password,
     # Delete the resource group and everything in it.
     [switch]$Remove
 )
@@ -80,7 +82,9 @@ if (-not $setupExe) { throw "No oeleo-setup*.exe in $Setup" }
 Write-Output "Installer: $($setupExe.Name)"
 
 # --- Password and your IP --------------------------------------------------
-$secure = Read-Host "Choose a lab password (12+ characters, upper, lower, digit, symbol)" -AsSecureString
+$secure = if ($Password) { $Password } else {
+    Read-Host "Choose a lab password (12+ characters, upper, lower, digit, symbol)" -AsSecureString
+}
 $password = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
 if ($password.Length -lt 12) { throw "The password must have at least 12 characters." }
 if (-not $AllowedIp) {
