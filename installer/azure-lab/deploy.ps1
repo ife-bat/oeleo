@@ -24,8 +24,9 @@ param(
 $ErrorActionPreference = "Stop"
 $here = $PSScriptRoot
 
-function Az {
-    # Run az and stop on failure; returns the output parsed from JSON when possible.
+function Invoke-Az {
+    # Run az and stop on failure (not named 'az': PowerShell names ignore case,
+    # so it would call itself); returns the output parsed from JSON when possible.
     $out = & az @args
     if ($LASTEXITCODE -ne 0) { throw "az $($args -join ' ') failed" }
     $text = $out -join "`n"
@@ -48,7 +49,7 @@ function Invoke-VmScript([string]$vm, [string]$scriptFile, [hashtable]$params) {
     $wrapper = Join-Path ([IO.Path]::GetTempPath()) "oeleo-lab-$vm.ps1"
     Set-Content $wrapper ($lines -join "`n")
     try {
-        $r = Az vm run-command invoke -g $ResourceGroup -n $vm --command-id RunPowerShellScript --scripts "@$wrapper" -o json
+        $r = Invoke-Az vm run-command invoke -g $ResourceGroup -n $vm --command-id RunPowerShellScript --scripts "@$wrapper" -o json
     } finally {
         Remove-Item $wrapper -ErrorAction SilentlyContinue
     }
@@ -60,12 +61,12 @@ function Invoke-VmScript([string]$vm, [string]$scriptFile, [hashtable]$params) {
 if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
     throw "The Azure CLI (az) is not installed. Use Azure Cloud Shell (portal.azure.com), or install az."
 }
-$account = Az account show -o json
+$account = Invoke-Az account show -o json
 Write-Output "Azure subscription: $($account.name) ($($account.id))"
 
 if ($Remove) {
     Write-Output "Deleting resource group $ResourceGroup and everything in it..."
-    Az group delete -n $ResourceGroup --yes --no-wait | Out-Null
+    Invoke-Az group delete -n $ResourceGroup --yes --no-wait | Out-Null
     Write-Output "Deletion started; it finishes in the background in a few minutes."
     return
 }
@@ -111,11 +112,11 @@ function Write-Params([bool]$offline) {
 
 try {
     Write-Output "`n=== Resource group $ResourceGroup in $Location"
-    Az group create -n $ResourceGroup -l $Location -o none | Out-Null
+    Invoke-Az group create -n $ResourceGroup -l $Location -o none | Out-Null
 
     Write-Output "`n=== Network, 3 VMs, storage (10-15 minutes)"
     Write-Params $false
-    $dep = Az deployment group create -g $ResourceGroup -n oeleo-lab --template-file "$here/main.bicep" `
+    $dep = Invoke-Az deployment group create -g $ResourceGroup -n oeleo-lab --template-file "$here/main.bicep" `
         --parameters "@$paramFile" -o json
     $out = $dep.properties.outputs
     $storageName = $out.storageAccount.value
@@ -124,14 +125,14 @@ try {
     $publicIps = $out.publicIps.value
 
     Write-Output "`n=== Upload the installer"
-    $key = (Az storage account keys list -g $ResourceGroup -n $storageName -o json)[0].value
-    Az storage container create --account-name $storageName --account-key $key -n lab -o none | Out-Null
+    $key = (Invoke-Az storage account keys list -g $ResourceGroup -n $storageName -o json)[0].value
+    Invoke-Az storage container create --account-name $storageName --account-key $key -n lab -o none | Out-Null
     foreach ($f in $setupExe.FullName, (Join-Path $here "..\sandbox\fake-instrument.ps1")) {
-        Az storage blob upload --account-name $storageName --account-key $key -c lab -f $f `
+        Invoke-Az storage blob upload --account-name $storageName --account-key $key -c lab -f $f `
             -n (Split-Path $f -Leaf) --overwrite -o none | Out-Null
     }
     $expiry = (Get-Date).ToUniversalTime().AddHours(3).ToString("yyyy-MM-ddTHH:mmZ")
-    $sas = Az storage container generate-sas --account-name $storageName --account-key $key -n lab `
+    $sas = Invoke-Az storage container generate-sas --account-name $storageName --account-key $key -n lab `
         --permissions r --expiry $expiry --https-only -o tsv
     $base = "https://$storageName.blob.core.windows.net/lab"
 
@@ -152,14 +153,14 @@ try {
     if ($msg -notmatch "USER PC READY") { throw "user PC setup did not finish, see the output above" }
 
     Write-Output "`n=== Server (first-boot setup)"
-    $r = Az vm run-command invoke -g $ResourceGroup -n $vmNames[2] --command-id RunShellScript `
+    $r = Invoke-Az vm run-command invoke -g $ResourceGroup -n $vmNames[2] --command-id RunShellScript `
         --scripts "cloud-init status --wait >/dev/null; cat /var/log/oeleo-lab-ready; ls -l /srv/oeleo/raw" -o json
     Write-Output ($r.value | ForEach-Object { $_.message })
 
     if (-not $Online) {
         Write-Output "`n=== Block internet on the lab PC"
         Write-Params $true
-        Az deployment group create -g $ResourceGroup -n oeleo-lab-offline --template-file "$here/main.bicep" `
+        Invoke-Az deployment group create -g $ResourceGroup -n oeleo-lab-offline --template-file "$here/main.bicep" `
             --parameters "@$paramFile" -o none | Out-Null
     }
 } finally {
