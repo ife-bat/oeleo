@@ -8,6 +8,8 @@
 4. Run to copy files.
 5. Repeat from step 3.
 
+Only one run (or check) at a time can use a database: a run holds an operating-system lock on `<database>.lock`. A second run at the same time raises `oeleo.errors.OeleoBusy` and copies nothing; `oeleo run` then prints a message and exits with code 3, and the schedulers skip that interval. The lock goes away with the process, also after a crash, so there is no stale lock to clean up. Dry runs and in-memory databases take no lock.
+
 You can build a worker with the `Worker` class or the factory helpers in `oeleo.workers` (for example `simple_worker` and `ssh_worker`).
 
 ## Local folder → local folder
