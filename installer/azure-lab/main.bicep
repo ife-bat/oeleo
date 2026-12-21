@@ -6,15 +6,13 @@
 //   user PC  Windows 11, a researcher reading results from the server's share.
 //   server   RHEL 9, SSH (oeleo's target) and a Samba share of the same folder.
 //
-// Only allowedSourceIp can reach RDP/SSH. All VMs shut down every evening.
+// No public IPs (IFE policy forbids them): you connect through Azure Bastion
+// Developer (free) in the portal. All VMs shut down every evening.
 
 @description('Short name put in front of every resource name.')
 param prefix string = 'oeleolab'
 
 param location string = resourceGroup().location
-
-@description('Your public IP or CIDR range; the only source allowed to RDP/SSH in.')
-param allowedSourceIp string
 
 param adminUsername string = 'labadmin'
 
@@ -84,29 +82,17 @@ resource subnetNsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
   properties: {
     securityRules: [
       {
-        name: 'rdp-from-you'
+        // Bastion Developer connects from this Azure platform address.
+        name: 'rdp-ssh-from-bastion'
         properties: {
           priority: 100
           direction: 'Inbound'
           access: 'Allow'
           protocol: 'Tcp'
-          sourceAddressPrefix: allowedSourceIp
+          sourceAddressPrefix: '168.63.129.16'
           sourcePortRange: '*'
-          destinationAddressPrefixes: [vms[0].privateIp, vms[1].privateIp]
-          destinationPortRange: '3389'
-        }
-      }
-      {
-        name: 'ssh-from-you'
-        properties: {
-          priority: 110
-          direction: 'Inbound'
-          access: 'Allow'
-          protocol: 'Tcp'
-          sourceAddressPrefix: allowedSourceIp
-          sourcePortRange: '*'
-          destinationAddressPrefix: serverPrivateIp
-          destinationPortRange: '22'
+          destinationAddressPrefix: '*'
+          destinationPortRanges: ['22', '3389']
         }
       }
     ]
@@ -151,6 +137,9 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
         name: 'lab'
         properties: {
           addressPrefix: '10.40.1.0/24'
+          // Outbound internet without a public IP resource (setup downloads
+          // the installer and packages). The lab PC loses it via labPcNsg.
+          defaultOutboundAccess: true
           networkSecurityGroup: {
             id: subnetNsg.id
           }
@@ -159,19 +148,6 @@ resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
     ]
   }
 }
-
-resource publicIps 'Microsoft.Network/publicIPAddresses@2024-05-01' = [
-  for vm in vms: {
-    name: '${vm.name}-ip'
-    location: location
-    sku: {
-      name: 'Standard'
-    }
-    properties: {
-      publicIPAllocationMethod: 'Static'
-    }
-  }
-]
 
 resource nics 'Microsoft.Network/networkInterfaces@2024-05-01' = [
   for (vm, i) in vms: {
@@ -188,9 +164,6 @@ resource nics 'Microsoft.Network/networkInterfaces@2024-05-01' = [
             }
             privateIPAllocationMethod: 'Static'
             privateIPAddress: vm.privateIp
-            publicIPAddress: {
-              id: publicIps[i].id
-            }
           }
         }
       ]
@@ -247,6 +220,20 @@ resource virtualMachines 'Microsoft.Compute/virtualMachines@2024-07-01' = [
   }
 ]
 
+// Free, browser-only RDP/SSH from the Azure portal (one session at a time).
+resource bastion 'Microsoft.Network/bastionHosts@2024-05-01' = {
+  name: '${prefix}-bastion'
+  location: location
+  sku: {
+    name: 'Developer'
+  }
+  properties: {
+    virtualNetwork: {
+      id: vnet.id
+    }
+  }
+}
+
 resource shutdownSchedules 'Microsoft.DevTestLab/schedules@2018-09-15' = [
   for (vm, i) in vms: {
     name: 'shutdown-computevm-${vm.name}'
@@ -280,4 +267,4 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
 output storageAccount string = storage.name
 output serverPrivateIp string = serverPrivateIp
 output vmNames array = [for vm in vms: vm.name]
-output publicIps array = [for (vm, i) in vms: publicIps[i].properties.ipAddress]
+output vmIds array = [for (vm, i) in vms: virtualMachines[i].id]

@@ -12,8 +12,8 @@ param(
     [string]$Location = "norwayeast",
     # oeleo-setup-*.exe, or the oeleo-setup.zip artifact from GitHub Actions.
     [string]$Setup,
-    # Your public IP or CIDR range for RDP/SSH. Default: looked up (not in Cloud Shell).
-    [string]$AllowedIp,
+    # Daily shutdown time of all VMs (HHmm, W. Europe time).
+    [string]$ShutdownTime = "1900",
     # Keep internet on the lab PC (like a lab PC that has internet).
     [switch]$Online,
     # Lab password; asked for when not given.
@@ -82,17 +82,12 @@ $setupExe = Get-ChildItem $work -Filter "oeleo-setup*.exe" | Select-Object -Firs
 if (-not $setupExe) { throw "No oeleo-setup*.exe in $Setup" }
 Write-Output "Installer: $($setupExe.Name)"
 
-# --- Password and your IP --------------------------------------------------
+# --- Password --------------------------------------------------------------
 $secure = if ($Password) { $Password } else {
     Read-Host "Choose a lab password (12+ characters, upper, lower, digit, symbol)" -AsSecureString
 }
 $labPassword = [System.Net.NetworkCredential]::new('', $secure).Password
 if ($labPassword.Length -lt 12) { throw "The password must have at least 12 characters." }
-if (-not $AllowedIp) {
-    if ($env:ACC_CLOUD) { throw "In Cloud Shell, pass -AllowedIp <your public IP> (search 'what is my IP')." }
-    $AllowedIp = (Invoke-RestMethod "https://api.ipify.org").Trim()
-}
-Write-Output "RDP/SSH allowed from: $AllowedIp"
 
 # Parameters in a file, not on the command line, so the password is not
 # mangled by quoting (or visible in the process list).
@@ -102,9 +97,9 @@ function Write-Params([bool]$offline) {
         '$schema'      = "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#"
         contentVersion = "1.0.0.0"
         parameters     = @{
-            allowedSourceIp = @{ value = $AllowedIp }
             adminPassword   = @{ value = $labPassword }
             labPcOffline    = @{ value = $offline }
+            shutdownTime    = @{ value = $ShutdownTime }
         }
     }
     Set-Content $paramFile ($doc | ConvertTo-Json -Depth 5)
@@ -122,7 +117,7 @@ try {
     $storageName = $out.storageAccount.value
     $serverIp = $out.serverPrivateIp.value
     $vmNames = $out.vmNames.value
-    $publicIps = $out.publicIps.value
+    $vmIds = $out.vmIds.value
 
     Write-Output "`n=== Upload the installer"
     $key = (Invoke-Az storage account keys list -g $ResourceGroup -n $storageName -o json)[0].value
@@ -170,11 +165,15 @@ try {
 Write-Output @"
 
 === oeleo lab is up
-Lab PC   (oeleo, fake instrument): mstsc /v:$($publicIps[0])    users: labuser (operator), labadmin
-User PC  (researcher):             mstsc /v:$($publicIps[1])    users: labuser, labadmin
-Server   (RHEL 9, target):         ssh labadmin@$($publicIps[2])  files in /srv/oeleo/raw, share \\$serverIp\raw (user oeleo)
+Connect in the Azure portal: open a VM, Connect > Bastion (one session at a time).
+Lab PC   (oeleo, fake instrument): https://portal.azure.com/#resource$($vmIds[0])/bastionHost
+    users: labuser (operator), labadmin
+User PC  (researcher):             https://portal.azure.com/#resource$($vmIds[1])/bastionHost
+    users: labuser, labadmin
+Server   (RHEL 9, target):         https://portal.azure.com/#resource$($vmIds[2])/bastionHost
+    user: labadmin; files in /srv/oeleo/raw, share \\$serverIp\raw (user oeleo)
 Same password everywhere. Lab PC internet: $(if ($Online) { 'on' } else { 'blocked' }).
-All VMs shut down daily at 19:00 (W. Europe). Start them in the portal, or:
+All VMs shut down daily at $ShutdownTime (W. Europe). Start them in the portal, or:
     az vm start -g $ResourceGroup --ids `$(az vm list -g $ResourceGroup --query "[].id" -o tsv)
 Delete everything:  ./deploy.ps1 -Remove
 "@
