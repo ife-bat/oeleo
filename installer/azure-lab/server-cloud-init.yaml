@@ -1,0 +1,40 @@
+#cloud-config
+# First-boot setup of the lab server (RHEL 9), filled in by main.bicep.
+#   - user "oeleo" with SSH password login: the lab PC's oeleo copies here
+#   - /srv/oeleo/raw: where copied files land
+#   - Samba share "raw" of that folder (user oeleo), for the user PC
+packages:
+  - samba
+  - rsync
+  - policycoreutils-python-utils
+write_files:
+  - path: /etc/samba/smb.conf.d-oeleo
+    content: |
+      [raw]
+         path = /srv/oeleo/raw
+         valid users = oeleo
+         read only = no
+         force user = oeleo
+  - path: /etc/ssh/sshd_config.d/40-oeleo.conf
+    content: |
+      Match User oeleo
+          PasswordAuthentication yes
+runcmd:
+  - |
+    set -e
+    PASS="$(echo '@PASSWORD_B64@' | base64 -d)"
+    id oeleo || useradd -m oeleo
+    echo "oeleo:${PASS}" | chpasswd
+    mkdir -p /srv/oeleo/raw
+    chown -R oeleo:oeleo /srv/oeleo
+    semanage fcontext -a -t samba_share_t '/srv/oeleo(/.*)?' || true
+    restorecon -R /srv/oeleo
+    cat /etc/samba/smb.conf.d-oeleo >> /etc/samba/smb.conf
+    printf '%s\n%s\n' "$PASS" "$PASS" | smbpasswd -s -a oeleo
+    systemctl enable --now smb
+    if systemctl is-active --quiet firewalld; then
+      firewall-cmd --permanent --add-service=samba
+      firewall-cmd --reload
+    fi
+    systemctl restart sshd
+    echo "oeleo lab server ready" > /var/log/oeleo-lab-ready
