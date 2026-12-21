@@ -86,8 +86,8 @@ Write-Output "Installer: $($setupExe.Name)"
 $secure = if ($Password) { $Password } else {
     Read-Host "Choose a lab password (12+ characters, upper, lower, digit, symbol)" -AsSecureString
 }
-$password = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
-if ($password.Length -lt 12) { throw "The password must have at least 12 characters." }
+$labPassword = [System.Net.NetworkCredential]::new('', $secure).Password
+if ($labPassword.Length -lt 12) { throw "The password must have at least 12 characters." }
 if (-not $AllowedIp) {
     if ($env:ACC_CLOUD) { throw "In Cloud Shell, pass -AllowedIp <your public IP> (search 'what is my IP')." }
     $AllowedIp = (Invoke-RestMethod "https://api.ipify.org").Trim()
@@ -103,7 +103,7 @@ function Write-Params([bool]$offline) {
         contentVersion = "1.0.0.0"
         parameters     = @{
             allowedSourceIp = @{ value = $AllowedIp }
-            adminPassword   = @{ value = $password }
+            adminPassword   = @{ value = $labPassword }
             labPcOffline    = @{ value = $offline }
         }
     }
@@ -141,14 +141,14 @@ try {
         SetupUrl      = "$base/$($setupExe.Name)?$sas"
         InstrumentUrl = "$base/fake-instrument.ps1?$sas"
         ServerIp      = $serverIp
-        Password      = $password
+        Password      = $labPassword
     }
     if ($msg -notmatch "LAB PC READY") { throw "lab PC setup did not finish, see the output above" }
 
     Write-Output "`n=== Set up the user PC"
     $msg = Invoke-VmScript $vmNames[1] (Join-Path $here "userpc-setup.ps1") @{
         ServerIp = $serverIp
-        Password = $password
+        Password = $labPassword
     }
     if ($msg -notmatch "USER PC READY") { throw "user PC setup did not finish, see the output above" }
 
