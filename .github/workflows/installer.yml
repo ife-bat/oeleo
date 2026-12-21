@@ -118,3 +118,52 @@ jobs:
           name: oeleo-setup
           path: installer/build/oeleo-setup-*.exe
           if-no-files-found: error
+
+  # The Windows Sandbox "lab PC" (installer/sandbox/) on a fresh runner: the
+  # same setup script that runs inside the sandbox, without the sandbox itself
+  # (GitHub runners cannot start Windows Sandbox).
+  lab-pc:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download installer
+        uses: actions/download-artifact@v7
+        with:
+          name: oeleo-setup
+          path: C:\lab-setup
+
+      - name: Set up the lab PC like inside the sandbox
+        shell: pwsh
+        run: |
+          Copy-Item installer\sandbox\lab-pc-guest.ps1, installer\sandbox\fake-instrument.ps1 C:\lab-setup
+          powershell -NoProfile -ExecutionPolicy Bypass -File C:\lab-setup\lab-pc-guest.ps1 -NoBrowser
+          if ($LASTEXITCODE -ne 0) { throw "lab-pc-guest.ps1 failed" }
+
+      - name: The scheduled task copies the fake instrument's files
+        shell: pwsh
+        run: |
+          $to = "C:\server-share\raw"
+          $deadline = (Get-Date).AddMinutes(6)
+          while (-not (Test-Path "$to\cell_001.res") -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 10 }
+          Get-ChildItem C:\data\raw, $to | Format-Table FullName, Length
+          if (-not (Test-Path "$to\cell_001.res")) {
+            Get-Content "C:\Program Files\oeleo\data\logs\oeleo.log" -Tail 40 -ErrorAction SilentlyContinue
+            schtasks /Query /TN "oeleo\Run" /V /FO LIST
+            throw "cell_001.res not copied within 6 minutes (task every 2 minutes)"
+          }
+          if (Get-ChildItem $to -Filter *.txt) { throw ".txt files copied despite the .res filter" }
+          $url = Get-Content C:\lab-out\status-page-url.txt
+          $code = (Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 10).StatusCode
+          if ($code -ne 200) { throw "status page answered $code" }
+          Write-Output "ok: files copied and the status page answers ($url)"
+
+      - name: Upload lab PC logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lab-pc-logs
+          path: C:\lab-out
+          if-no-files-found: ignore
