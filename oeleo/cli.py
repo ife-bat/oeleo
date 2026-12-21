@@ -56,11 +56,18 @@ def cmd_run(args: argparse.Namespace) -> int:
             f"oeleo: OELEO_TARGET must be one of {', '.join(TARGETS)}", file=sys.stderr
         )
         return 2
+    from oeleo.errors import OeleoBusy
+
     worker = _make_worker(target, args.dry_run)
     try:
         worker.connect_to_db()
         worker.filter_local()
         worker.run()
+    except OeleoBusy as e:
+        # Not an error: the other run copies the files. Exit code 3 tells
+        # scripts (and the Task Scheduler's "Last Result") that nothing ran.
+        print(f"oeleo: {e}; nothing done this time", file=sys.stderr)
+        return 3
     finally:
         worker.close()
     return 0

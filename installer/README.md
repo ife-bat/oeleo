@@ -112,6 +112,10 @@ Checked in CI where possible (see "Testing" below); the rest are known risks.
 - *"Run now" on the status page* starts the scheduled task (users may start it,
   not change it). Without the task, "Run now" runs with the user's rights and
   cannot write the database or logs in Program Files.
+- *Two runs at once.* A manual `oeleo run` while the task is running (or the
+  other way round) does not start: it exits with code 3 ("another oeleo run is
+  using this database"), so the task's *Last Result* can show 3. Windows never
+  starts the task itself twice.
 
 **The status page**
 

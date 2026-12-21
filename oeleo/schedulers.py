@@ -4,7 +4,7 @@ import time
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
-from oeleo.errors import OeleoConnectionError, OeleoShutdown
+from oeleo.errors import OeleoBusy, OeleoConnectionError, OeleoShutdown
 from oeleo.watchers import make_watcher
 from oeleo.workers import WorkerBase
 
@@ -69,11 +69,14 @@ class SimpleScheduler(SchedulerBase):
         log.debug("setting up scheduler")
         self.worker.connect_to_db()
         if self.add_check:
-            self.worker.check(
-                update_db=self.update_db,
-                force=self.force,
-                additional_filters=self.additional_filters,
-            )
+            try:
+                self.worker.check(
+                    update_db=self.update_db,
+                    force=self.force,
+                    additional_filters=self.additional_filters,
+                )
+            except OeleoBusy as e:
+                log.warning("%s; skipping the start-up check", e)
         # self._last_update = datetime.now()
         if self.watch:
             local = getattr(self.worker, "local_connector", None)
@@ -113,6 +116,8 @@ class SimpleScheduler(SchedulerBase):
                 self.worker.reporter.report(
                     f"Destination connection lost; retrying next interval ({e})"
                 )
+            except OeleoBusy as e:
+                log.warning("%s; skipping this interval", e)
             except OeleoShutdown:
                 log.info("Shutdown requested; stopping scheduler")
                 closed_by_shutdown = True

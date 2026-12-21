@@ -11,3 +11,7 @@ class OeleoTransferError(Exception):
 
 class OeleoShutdown(Exception):
     """Raised when the operator requests a clean shutdown (e.g. tray quit)."""
+
+
+class OeleoBusy(Exception):
+    """Raised when another oeleo run is already using the same database."""

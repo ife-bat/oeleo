@@ -1,3 +1,4 @@
+import contextlib
 import logging
 import os
 import time
@@ -18,6 +19,7 @@ from oeleo.connectors import (
 )
 from oeleo.console import console
 from oeleo.filters import relative_posix
+from oeleo.locking import RunLock, lock_path_for
 from oeleo.models import DbHandler, MockDbHandler, SimpleDbHandler
 from oeleo.reporters import Reporter, ReporterBase
 from oeleo.transferlog import TransferLog
@@ -174,6 +176,18 @@ class Worker(WorkerBase):
         self.external_connector.connect()
         self.reporter.notify("oeleo started", title="info")
 
+    def _run_lock(self):
+        """Lock the database for this pass, so two runs never overlap.
+
+        Dry runs write nothing and take no lock; neither does an in-memory db
+        or a bookkeeper without a db file.
+        """
+        db_name = getattr(self.bookkeeper, "db_name", None)
+        path = None if self.dry_run else lock_path_for(db_name)
+        if path is None:
+            return contextlib.nullcontext()
+        return RunLock(path)
+
     def _set_state(self, state: str) -> None:
         """Remember what the worker is doing and tell the reporter."""
         self.state = state
@@ -247,6 +261,10 @@ class Worker(WorkerBase):
         Additional keyword arguments:
             sent to the filter functions.
         """
+        with self._run_lock():
+            return self._check(update_db=update_db, force=force, **kwargs)
+
+    def _check(self, update_db=False, force=True, **kwargs):
         log.debug("<CHECK>")
         self._set_state("check")
         self.reporter.report(
@@ -378,7 +396,12 @@ class Worker(WorkerBase):
         Raises:
             OeleoConnectionError: the destination is gone.
             OeleoShutdown: the user asked oeleo to stop.
+            OeleoBusy: another oeleo run is using the same database.
         """
+        with self._run_lock():
+            return self._run()
+
+    def _run(self) -> list[Path]:
         log.debug("<RUN>")
         self.die_if_necessary()
         self._ensure_external_connection()
