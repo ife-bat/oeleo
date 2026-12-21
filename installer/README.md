@@ -140,6 +140,10 @@ uv run --no-project --with playwright python -m playwright install chromium
 uv run --no-project --with playwright python installer/tests/ui_check.py "http://127.0.0.1:8765/?token=..." shots
 ```
 
+To click through a simulated lab PC by hand (offline Windows with oeleo, a
+fake instrument and a standard user), see [sandbox/README.md](sandbox/README.md):
+it starts one in Windows Sandbox on your own PC.
+
 ## Building it
 
 The GitHub Actions workflow `Windows installer` builds, installs, checks and
