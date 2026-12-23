@@ -18,9 +18,10 @@ from oeleo.connectors import (
     SSHConnector,
 )
 from oeleo.console import console
+from oeleo.dryrun import DryRunDbHandler
 from oeleo.filters import relative_posix
 from oeleo.locking import RunLock, lock_path_for
-from oeleo.models import DbHandler, MockDbHandler, SimpleDbHandler
+from oeleo.models import DbHandler, SimpleDbHandler
 from oeleo.reporters import Reporter, ReporterBase
 from oeleo.transferlog import TransferLog
 from oeleo.utils import calculate_checksum, resolve_setting, to_bool
@@ -115,8 +116,8 @@ class Worker(WorkerBase):
             (required).
         local_connector: Connector for the folder to copy from.
         external_connector: Connector for the destination.
-        dry_run: if True, report what would be copied without copying or
-            updating the database.
+        dry_run: if True, report what would be copied without copying,
+            updating the database or writing to the transfer log.
         extension: file extension to filter on, including the dot (`.csv`).
         reporter: Reporter used for console and log output.
         reconnect: if True, reconnect the external connector before each
@@ -168,7 +169,8 @@ class Worker(WorkerBase):
     def __post_init__(self):
         if self.dry_run:
             log.debug("DRY RUN")
-            self.bookkeeper = MockDbHandler()
+            self.bookkeeper = DryRunDbHandler.from_handler(self.bookkeeper)
+            self.transfer_log = None
         if self.transfer_log is not None and not isinstance(
             self.transfer_log, TransferLog
         ):
@@ -474,6 +476,10 @@ class Worker(WorkerBase):
             return True
 
         log.debug(f"{key} -> {dest}")
+        if self.dry_run:
+            self.reporter.report(f"Would copy {key} -> {dest}")
+            return True
+
         if not self._copy(f, dest, key, checks):
             self.reporter.report("!", same_line=True)
             log.debug(f"{key} -> {dest} FAILED COPY!")
