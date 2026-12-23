@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 from typing import Any, Protocol
 
-from oeleo import tools
+from oeleo import shares, tools
 from oeleo.errors import (
     OeleoConnectionError,
     OeleoShutdown,  # noqa: F401  (re-exported: older scripts import it from here)
@@ -99,6 +99,13 @@ class LocalConnector(Connector):
         self.include_subdirs = kwargs.pop("include_subdirs", False)
         self.copy_tool = tools.resolve_copy_tool(kwargs.pop("copy_tool", None))
         self._active_tool = None
+        # Windows share login, see oeleo/shares.py. Only used for UNC paths.
+        self.share_username = kwargs.pop("share_username", None) or os.environ.get(
+            "OELEO_SHARE_USERNAME"
+        )
+        self.share_password = kwargs.pop("share_password", None) or os.environ.get(
+            "OELEO_SHARE_PASSWORD"
+        )
 
     def __str__(self):
         return f"LocalConnector\n{self.directory=}\n"
@@ -114,6 +121,10 @@ class LocalConnector(Connector):
 
     def ensure_connection(self) -> None:
         path = Path(self.directory)
+        if self.share_username:
+            root = shares.share_root(self.directory)
+            if root:
+                shares.connect_share(root, self.share_username, self.share_password)
         try:
             if not path.exists() or not path.is_dir():
                 raise OeleoConnectionError(f"Local destination not available: {path}")

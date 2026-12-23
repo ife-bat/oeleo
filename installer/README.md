@@ -105,7 +105,12 @@ Checked in CI where possible (see "Testing" below); the rest are known risks.
 - *Mapped drives.* SYSTEM does not see `Z:` and other mapped drives. Use UNC
   paths (`\\server\share\folder`).
 - *Network shares.* SYSTEM reaches a share as the PC's computer account
-  (`DOMAIN\PCNAME$`). The share must allow that account, or use SSH/SharePoint.
+  (`DOMAIN\PCNAME$`). On a PC outside the server's domain that is an anonymous
+  login, which a password-protected share refuses ("destination not
+  available"). Set `share_username` in `oeleo.toml` and `OELEO_SHARE_PASSWORD`
+  in `config\secrets.env`: oeleo then logs in to the share before every run, so
+  it keeps working after a reboot. (`cmdkey` does not help SYSTEM, and a
+  `net use` is lost at reboot; both checked in the Azure lab.)
 - *SharePoint sign-in.* The device-code sign-in cannot be done by SYSTEM, which
   has no screen. Use an app registration with a client secret in
   `config\secrets.env` for the scheduled task.

@@ -56,7 +56,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             f"oeleo: OELEO_TARGET must be one of {', '.join(TARGETS)}", file=sys.stderr
         )
         return 2
-    from oeleo.errors import OeleoBusy
+    from oeleo.errors import OeleoBusy, OeleoConnectionError
 
     worker = _make_worker(target, args.dry_run)
     try:
@@ -68,6 +68,11 @@ def cmd_run(args: argparse.Namespace) -> int:
         # scripts (and the Task Scheduler's "Last Result") that nothing ran.
         print(f"oeleo: {e}; nothing done this time", file=sys.stderr)
         return 3
+    except OeleoConnectionError as e:
+        # An expected failure (share down, wrong password, VPN off): one line,
+        # no traceback. The log file has the details.
+        print(f"oeleo: cannot reach the destination: {e}", file=sys.stderr)
+        return 4
     finally:
         worker.close()
     return 0
