@@ -77,6 +77,11 @@ class SimpleScheduler(SchedulerBase):
                 )
             except OeleoBusy as e:
                 log.warning("%s; skipping the start-up check", e)
+            except OeleoConnectionError as e:
+                # The first run tries again, and may create a missing folder.
+                log.error(
+                    "Destination not available (%s); skipping the start-up check", e
+                )
         # self._last_update = datetime.now()
         if self.watch:
             local = getattr(self.worker, "local_connector", None)

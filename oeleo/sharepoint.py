@@ -300,6 +300,9 @@ class SharePointConnector:
         except Exception as e:
             raise OeleoConnectionError("SharePoint destination not available") from e
 
+    def create_directory(self) -> None:
+        """Nothing to do: Graph creates missing folders on the first upload."""
+
     def _children(self, folder) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
         url = self._item_url(folder) + "/children"

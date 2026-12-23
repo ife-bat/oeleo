@@ -1,7 +1,7 @@
 import datetime
 import logging
 import random
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, Protocol
 
 import peewee
@@ -80,6 +80,8 @@ class DbHandler(Protocol):
 
     def update_stat(self, size: int | None, mtime: float | None): ...
 
+    def has_copies_in(self, directory: PurePath) -> bool: ...
+
 
 class MockDbHandler(DbHandler):
     def __init__(self):
@@ -104,6 +106,9 @@ class MockDbHandler(DbHandler):
 
     def update_stat(self, size, mtime):
         pass
+
+    def has_copies_in(self, directory: PurePath) -> bool:
+        return False
 
     @property
     def code(self):
@@ -234,6 +239,17 @@ class SimpleDbHandler(DbHandler):
         self.record.size = size
         self.record.mtime = mtime
         self.record.save()
+
+    def has_copies_in(self, directory: PurePath) -> bool:
+        """True if a file has been copied to this folder or a folder below it."""
+        model = self.db_model
+        copied = model.select(model.external_name).where(
+            model.code == 1, model.external_name.is_null(False)
+        )
+        path_class = type(directory)  # the server's path style, not ours
+        return any(
+            path_class(row.external_name).is_relative_to(directory) for row in copied
+        )
 
     @property
     def code(self):

@@ -90,7 +90,7 @@ def test_connect_share_reports_windows_error():
 def test_cli_prints_short_message_when_destination_is_unreachable(
     monkeypatch, tmp_path, capsys
 ):
-    missing = tmp_path / "gone"
+    missing = tmp_path / "gone" / "to"  # a missing parent is not created
     monkeypatch.setenv("OELEO_BASE_DIR_FROM", str(tmp_path))
     monkeypatch.setenv("OELEO_BASE_DIR_TO", str(missing))
     monkeypatch.setenv("OELEO_DB_NAME", str(tmp_path / "t.db"))

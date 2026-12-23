@@ -5,6 +5,10 @@ class OeleoConnectionError(Exception):
     """Raised when a connection cannot be established or remote listing fails."""
 
 
+class OeleoMissingFolder(OeleoConnectionError):
+    """Raised when the destination answers, but the destination folder is not there."""
+
+
 class OeleoTransferError(Exception):
     """Raised when a connected file operation (e.g. checksum) fails."""
 
