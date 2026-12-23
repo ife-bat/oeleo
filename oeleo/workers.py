@@ -707,6 +707,8 @@ def simple_worker(
     min_file_age: float | None = None,
     transfer_log: str | Path | None = None,
     copy_tool: str | None = None,
+    share_username: str | None = None,
+    share_password: str | None = None,
 ):
     """Create a Worker for copying files locally.
 
@@ -722,6 +724,11 @@ def simple_worker(
           (only makes sense if include_subdirs is True).
         reconnect: when True, reconnect before each changed file. When None (default),
             use OELEO_RECONNECT if set, otherwise False.
+        share_username: Windows only. When the destination is a network share
+            (``\\\\server\\share\\folder``), log in to it as this user before
+            each run. Defaults to OELEO_SHARE_USERNAME.
+        share_password: password for ``share_username``. Defaults to
+            OELEO_SHARE_PASSWORD.
 
     Returns:
         simple worker that can copy files between two local folder.
@@ -747,6 +754,8 @@ def simple_worker(
         directory=base_directory_to,
         include_subdirs=external_subdirs,
         copy_tool=copy_tool,
+        share_username=share_username,
+        share_password=share_password,
     )
     reporter = reporter or Reporter()
     log.debug("<Simple Worker created>")

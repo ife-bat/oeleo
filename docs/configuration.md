@@ -109,6 +109,7 @@ Every factory (`simple_worker`, `ssh_worker`, `sharepoint_worker`) also accepts 
 - `OELEO_TRANSFER_LOG`: path of an append-only, hash-chained JSON-lines log of completed copies (default off).
 - `OELEO_COPY_TOOL`: `auto` (default), `builtin`, `rsync` or `robocopy`.
 - `OELEO_RSYNC_ARGS`, `OELEO_SSH_ARGS`, `OELEO_ROBOCOPY_ARGS`: extra command-line arguments for those programs.
+- `OELEO_SHARE_USERNAME`, `OELEO_SHARE_PASSWORD`: Windows only. When `OELEO_BASE_DIR_TO` is a network share (`\\server\share\folder`), oeleo logs in to the share with these before each run. Needed for the installed scheduled task on a PC outside the server's domain, because SYSTEM otherwise reaches the share anonymously. Put the password in `config\secrets.env`. Already being connected is fine; a refused login stops the run with `OeleoConnectionError` and Windows' reason.
 - `OELEO_RSYNC_DRIVE_PREFIX`: Windows rsync builds only; `/cygdrive` (default, cwRsync/Cygwin) or `/` (MSYS2).
 
 ### SSH connector settings

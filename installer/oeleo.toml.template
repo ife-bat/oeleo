@@ -2,7 +2,8 @@
 # Reference: https://github.com/ife-bat/oeleo/blob/main/docs/configuration.md
 #
 # The scheduled task runs as SYSTEM, which cannot see mapped drive letters:
-# use UNC paths (\\server\share\folder) for network folders.
+# use UNC paths (\\server\share\folder) for network folders. If the share
+# needs a login, set share_username below and OELEO_SHARE_PASSWORD in secrets.env.
 # This file is readable by all users: put passwords and client secrets in
 # secrets.env in this folder instead (readable by administrators only).
 

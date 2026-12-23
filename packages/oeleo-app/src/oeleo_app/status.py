@@ -54,6 +54,12 @@ FIELDS: list[Field] = [
     Field("db_name", "Bookkeeping database file", help="Use a full path"),
     Field("log_dir", "Log folder"),
     Field("base_dir_to", "Destination folder", targets=("local", "ssh")),
+    Field(
+        "share_username",
+        "Share user name (optional)",
+        targets=("local",),
+        help="Only for a network share that needs a login; password in secrets.env",
+    ),
     Field("external_host", "SSH host", targets=("ssh",), help="host or host:port"),
     Field("username", "SSH user name", targets=("ssh",)),
     Field("key_filename", "SSH key file", targets=("ssh",)),
