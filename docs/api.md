@@ -54,6 +54,12 @@ Some classes need an extra (`oeleo[ssh]`, `oeleo[sharepoint]`, `oeleo[watch]`,
 
 ::: oeleo.watchers.make_watcher
 
+## Errors
+
+::: oeleo.errors.OeleoBusy
+
+::: oeleo.errors.OeleoConnectionError
+
 ## Configuration
 
 ::: oeleo.config
