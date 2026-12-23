@@ -66,48 +66,54 @@ def bind_filelist_model(database: peewee.Database):
 
 
 class DbHandler(Protocol):
+    """What a worker needs from its bookkeeper.
+
+    A handler keeps no per-file state: ``register`` returns the file's record,
+    and the caller passes it to the other methods.
+    """
+
     db_name: Path | str | None = None
 
     def initialize_db(self): ...
 
     def register(
         self, f: Path, key: str | None = None, external_name: str | None = None
+    ) -> FileList: ...
+
+    def is_changed(self, record: FileList, **checks: Any) -> bool: ...
+
+    def update_record(
+        self, record: FileList, external_name: Path | str, code: int = 1, **checks: Any
     ): ...
 
-    def is_changed(self, **checks: Any) -> bool: ...
-
-    def update_record(self, external_name: Path, code: int = 1, **checks: Any): ...
-
-    def update_stat(self, size: int | None, mtime: float | None): ...
+    def update_stat(self, record: FileList, size: int | None, mtime: float | None): ...
 
 
 class MockDbHandler(DbHandler):
     def __init__(self):
         self.db_name = "mock"
-        self.record = None
 
     def initialize_db(self):
         log.debug("mock initialize_db")
 
     def register(
         self, f: Path, key: str | None = None, external_name: str | None = None
-    ):
+    ) -> FileList:
         log.debug(f"mock register {key or f}")
+        return FileList(local_name=key or Path(f).name, code=0)  # never saved
 
-    def is_changed(self, **checks) -> bool:
+    def is_changed(self, record: FileList, **checks: Any) -> bool:
         _is_changed = random.choice([True, False])
         log.debug(f"mock is_changed({checks}) -> {_is_changed}")
         return _is_changed
 
-    def update_record(self, external_name: Path, code: int = 1, **checks: Any):
+    def update_record(
+        self, record: FileList, external_name: Path | str, code: int = 1, **checks: Any
+    ):
         log.debug(f"mock update_record({external_name}, {checks})")
 
-    def update_stat(self, size, mtime):
+    def update_stat(self, record: FileList, size: int | None, mtime: float | None):
         pass
-
-    @property
-    def code(self):
-        return 0
 
 
 class SimpleDbHandler(DbHandler):
@@ -117,19 +123,6 @@ class SimpleDbHandler(DbHandler):
         self.db_name = db_name
         self.db_instance = peewee.SqliteDatabase(None)
         self.db_model = bind_filelist_model(self.db_instance)
-        self._current_record = None
-
-    @property
-    def record(self):
-        return self._current_record
-
-    @record.setter
-    def record(self, value):
-        self._current_record = value
-
-    @record.deleter
-    def record(self):
-        self._current_record = None
 
     def initialize_db(self):
         self.db_instance.init(str(self.db_name))
@@ -159,8 +152,8 @@ class SimpleDbHandler(DbHandler):
 
     def register(
         self, f: Path, key: str | None = None, external_name: str | None = None
-    ):
-        """Get or create the record for a file.
+    ) -> FileList:
+        """Get or create the record for a file, and return it.
 
         Args:
             f: the local file.
@@ -177,7 +170,7 @@ class SimpleDbHandler(DbHandler):
             record = self._adopt_legacy_record(Path(f).name, key, external_name)
         if record is None:
             record = self.db_model.create(local_name=key, code=0)
-        self._current_record = record
+        return record
 
     def _adopt_legacy_record(self, basename, key, external_name):
         if key == basename or external_name is None:
@@ -190,16 +183,16 @@ class SimpleDbHandler(DbHandler):
         legacy.save()
         return legacy
 
-    def is_changed(self, **checks) -> bool:
-        if self.record.code == 0:
+    def is_changed(self, record: FileList, **checks: Any) -> bool:
+        if record.code == 0:
             return True
-        if self.record.code >= 2:
+        if record.code >= 2:
             return False
 
         _is_changed = False
         for k in checks:
             try:
-                v = getattr(self.record, k)
+                v = getattr(record, k)
             except AttributeError as e:
                 raise AttributeError("oeleo-model-key mismatch") from e
             if v != checks[k]:
@@ -208,7 +201,8 @@ class SimpleDbHandler(DbHandler):
 
     def update_record(
         self,
-        external_name: Path,
+        record: FileList,
+        external_name: Path | str,
         code: int = 1,
         size: int | None = None,
         mtime: float | None = None,
@@ -216,32 +210,26 @@ class SimpleDbHandler(DbHandler):
         **checks: Any,
     ):
         checksum = checks.get("checksum", None)
-        self.record.checksum = checksum
-        self.record.processed_date = datetime.datetime.now()
-        self.record.code = code
-        self.record.external_name = (
-            str(external_name) if external_name is not None else None
-        )
-        self.record.size = size
-        self.record.mtime = mtime
-        self.record.hash_algorithm = hash_algorithm
-        self.record.save()
+        record.checksum = checksum
+        record.processed_date = datetime.datetime.now()
+        record.code = code
+        record.external_name = str(external_name) if external_name is not None else None
+        record.size = size
+        record.mtime = mtime
+        record.hash_algorithm = hash_algorithm
+        record.save()
 
-    def update_stat(self, size: int | None, mtime: float | None):
+    def update_stat(self, record: FileList, size: int | None, mtime: float | None):
         """Store size and modification time without changing anything else."""
-        if self.record.size == size and self.record.mtime == mtime:
+        if record.size == size and record.mtime == mtime:
             return
-        self.record.size = size
-        self.record.mtime = mtime
-        self.record.save()
+        record.size = size
+        record.mtime = mtime
+        record.save()
 
-    @property
-    def code(self):
-        return self.record.code
-
-    @code.setter
-    def code(self, code):
+    def set_code(self, record: FileList, code: int):
+        """Set the copy code of a record (see ``CODES``), e.g. 2 to freeze it."""
         if code not in (0, 1, 2):
             raise ValueError("code is not valid")
-        self.record.code = code
-        self.record.save()
+        record.code = code
+        record.save()
