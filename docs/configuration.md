@@ -30,6 +30,10 @@ OELEO_LOG_DIR=C:\oeleo\logs
 # OELEO_TRANSFER_LOG=C:\oeleo\logs\transfers.jsonl
 # OELEO_COPY_TOOL=auto
 
+## only needed for a Windows network share with a login:
+# OELEO_SHARE_USERNAME=<share username>
+# OELEO_SHARE_PASSWORD=<share password>
+
 ## only needed for SharePointConnector (Microsoft Graph):
 # OELEO_SHAREPOINT_URL=https://yourtenant.sharepoint.com
 # OELEO_SHAREPOINT_SITENAME=<name of sharepoint site>
@@ -109,8 +113,41 @@ Every factory (`simple_worker`, `ssh_worker`, `sharepoint_worker`) also accepts 
 - `OELEO_TRANSFER_LOG`: path of an append-only, hash-chained JSON-lines log of completed copies (default off).
 - `OELEO_COPY_TOOL`: `auto` (default), `builtin`, `rsync` or `robocopy`.
 - `OELEO_RSYNC_ARGS`, `OELEO_SSH_ARGS`, `OELEO_ROBOCOPY_ARGS`: extra command-line arguments for those programs.
-- `OELEO_SHARE_USERNAME`, `OELEO_SHARE_PASSWORD`: Windows only. When `OELEO_BASE_DIR_TO` is a network share (`\\server\share\folder`), oeleo logs in to the share with these before each run. Needed for the installed scheduled task on a PC outside the server's domain, because SYSTEM otherwise reaches the share anonymously. Put the password in `config\secrets.env`. Already being connected is fine; a refused login stops the run with `OeleoConnectionError` and Windows' reason.
 - `OELEO_RSYNC_DRIVE_PREFIX`: Windows rsync builds only; `/cygdrive` (default, cwRsync/Cygwin) or `/` (MSYS2).
+
+### Network share login (Windows)
+
+- `OELEO_SHARE_USERNAME`: user name for the share (`share_username` in `oeleo.toml`).
+- `OELEO_SHARE_PASSWORD`: its password. Keep it out of `oeleo.toml`.
+
+Set these when `OELEO_BASE_DIR_TO` is a network share (`\\server\share\folder`) that the account running oeleo cannot open by itself. The usual case is the installed scheduled task on a PC outside the server's domain: it runs as SYSTEM, which reaches the share anonymously and is refused.
+
+For an installed PC, the user name and the password go in two different files in `C:\Program Files\oeleo\config`:
+
+```toml
+# oeleo.toml
+[oeleo]
+target = "local"                               # a network share counts as local
+base_dir_to = '\\server\share\folder'
+share_username = 'oeleo'
+```
+
+```.env
+# secrets.env
+OELEO_SHARE_PASSWORD='the password'
+```
+
+Single quotes keep characters such as `#` and spaces in the password.
+
+How it works:
+
+- oeleo logs in before every run, so it keeps working after a reboot. The connection is temporary and no drive letter is mapped.
+- If the account is already connected to that server, also as another user, oeleo uses the existing connection.
+- If Windows refuses the login, the run stops with `OeleoConnectionError` and Windows' reason; `oeleo run` [exits with code 4](usage.md#exit-codes).
+- The destination folder must already exist.
+- Only the destination gets this login, not a source folder on a share. The settings do nothing for a local path or a mapped drive letter, or outside Windows.
+
+In a script, `simple_worker` takes the same values as `share_username=` and `share_password=`.
 
 ### SSH connector settings
 

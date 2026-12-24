@@ -23,6 +23,56 @@ After installing, open **oeleo status page** from the Start menu. Press
 **Edit as administrator** on the Settings tab: after a Windows (UAC) prompt the
 settings open in Notepad. Save, and the next scheduled run uses them.
 
+## Copying to a network share
+
+If the share needs a login, edit two files in `C:\Program Files\oeleo\config` as
+administrator:
+
+1. `oeleo.toml`: the share as a UNC path, and the user name.
+
+   ```toml
+   target = "local"
+   base_dir_to = '\\server\share\folder'
+   share_username = 'oeleo'
+   ```
+
+2. `secrets.env`: the password. Single quotes keep characters such as `#`.
+
+   ```text
+   OELEO_SHARE_PASSWORD='...'
+   ```
+
+The destination folder must already exist. oeleo logs in before every run, so
+this also works after a reboot. More in
+[docs/configuration.md](../docs/configuration.md#network-share-login-windows).
+
+## Checking that it works
+
+Start the task with **Run now** on the status page, then look at the task's
+*Last Run Result* in Task Scheduler (task `oeleo\Run`):
+
+| Last Run Result | Meaning |
+| --- | --- |
+| `0x0` | The run finished. Files that failed are in `oeleo.log` and are tried again. |
+| `0x1` | Unexpected error, for example a setting missing from `oeleo.toml`. Run by hand (below) to see it. |
+| `0x2` | `oeleo.toml` is missing or not valid. |
+| `0x3` | Another run was using the database; nothing was copied this time. |
+| `0x4` | The destination cannot be reached. The reason is in `data\logs\oeleo.log`. |
+
+To see the message on screen, run oeleo by hand in a command prompt opened with
+"Run as administrator":
+
+```bat
+cd /d "C:\Program Files\oeleo"
+oeleo.cmd --config config\oeleo.toml config show
+oeleo.cmd --config config\oeleo.toml run
+```
+
+`config show` lists the settings in effect, with passwords masked. Keep
+`--config`: without it oeleo finds the settings but does not read `secrets.env`,
+so every login fails. This runs as you, not as SYSTEM, so a share that opens
+here can still refuse the task.
+
 ## Why it is set up this way
 
 The scheduled task runs as SYSTEM with these settings. Anyone who could change
@@ -106,11 +156,10 @@ Checked in CI where possible (see "Testing" below); the rest are known risks.
   paths (`\\server\share\folder`).
 - *Network shares.* SYSTEM reaches a share as the PC's computer account
   (`DOMAIN\PCNAME$`). On a PC outside the server's domain that is an anonymous
-  login, which a password-protected share refuses ("destination not
-  available"). Set `share_username` in `oeleo.toml` and `OELEO_SHARE_PASSWORD`
-  in `config\secrets.env`: oeleo then logs in to the share before every run, so
-  it keeps working after a reboot. (`cmdkey` does not help SYSTEM, and a
-  `net use` is lost at reboot; both checked in the Azure lab.)
+  login, which a password-protected share refuses (exit code 4, "destination
+  not available"). Set a share login, see
+  [Copying to a network share](#copying-to-a-network-share). (`cmdkey` does not
+  help SYSTEM, and a `net use` is lost at reboot; both checked in the Azure lab.)
 - *SharePoint sign-in.* The device-code sign-in cannot be done by SYSTEM, which
   has no screen. Use an app registration with a client secret in
   `config\secrets.env` for the scheduled task.
