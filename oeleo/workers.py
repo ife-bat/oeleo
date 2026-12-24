@@ -20,7 +20,7 @@ from oeleo.connectors import (
 from oeleo.console import console
 from oeleo.filters import relative_posix
 from oeleo.locking import RunLock, lock_path_for
-from oeleo.models import DbHandler, MockDbHandler, SimpleDbHandler
+from oeleo.models import DbHandler, FileList, MockDbHandler, SimpleDbHandler
 from oeleo.reporters import Reporter, ReporterBase
 from oeleo.transferlog import TransferLog
 from oeleo.utils import calculate_checksum, resolve_setting, to_bool
@@ -343,14 +343,17 @@ class Worker(WorkerBase):
     def _record_check(self, f, dest, local_vals, in_sync, exists, force):
         """Write the outcome of comparing f with dest to the database."""
         log.debug("updating db")
-        self.bookkeeper.register(f, key=self.db_key(f), external_name=str(dest))
-        if self.bookkeeper.code >= 2:  # locked or frozen records are left alone
+        record = self.bookkeeper.register(
+            f, key=self.db_key(f), external_name=str(dest)
+        )
+        if record.code >= 2:  # locked or frozen records are left alone
             return
         code = 1 if in_sync else 0
         if not force and not exists:
-            code = self.bookkeeper.code
+            code = record.code
         size, mtime = self._stat(f)
         self.bookkeeper.update_record(
+            record,
             dest,
             code=code,
             size=size,
@@ -452,9 +455,9 @@ class Worker(WorkerBase):
             self.reporter.report("~", same_line=True)
             return True
 
-        self.bookkeeper.register(f, key=key, external_name=str(dest))
+        record = self.bookkeeper.register(f, key=key, external_name=str(dest))
 
-        if self._unchanged_by_stat(size, mtime):
+        if self._unchanged_by_stat(record, size, mtime):
             log.debug(f"{key}: size and mtime unchanged; not hashing")
             self.reporter.report(".", same_line=True)
             return True
@@ -463,13 +466,13 @@ class Worker(WorkerBase):
         if checks is None:
             return False
 
-        if self._upgrade_legacy_checksum(f, dest, checks, size, mtime):
+        if self._upgrade_legacy_checksum(record, f, dest, checks, size, mtime):
             self.reporter.report(".", same_line=True)
             return True
 
-        if not self.bookkeeper.is_changed(**checks):
+        if not self.bookkeeper.is_changed(record, **checks):
             log.debug(f"{key} == {dest}")
-            self.bookkeeper.update_stat(size, mtime)
+            self.bookkeeper.update_stat(record, size, mtime)
             self.reporter.report(".", same_line=True)
             return True
 
@@ -482,6 +485,7 @@ class Worker(WorkerBase):
             return False
 
         self.bookkeeper.update_record(
+            record,
             dest,
             size=size,
             mtime=mtime,
@@ -554,36 +558,33 @@ class Worker(WorkerBase):
         self.reporter.notify(msg, title="error")
         return False
 
-    def _unchanged_by_stat(self, size, mtime) -> bool:
+    def _unchanged_by_stat(self, record: FileList, size, mtime) -> bool:
         """True if the stored size/mtime match and the record is up to date.
 
         Lets oeleo skip reading the whole file to hash it (L3).
         """
-        record = getattr(self.bookkeeper, "record", None)
-        if not self.quick_check or record is None:
-            return False
         return (
-            getattr(record, "code", None) == 1
-            and getattr(record, "checksum", None) is not None
-            and getattr(record, "hash_algorithm", None) == self.hash_algorithm
-            and getattr(record, "size", None) == size
-            and getattr(record, "mtime", None) == mtime
+            self.quick_check
+            and record.code == 1
+            and record.checksum is not None
+            and record.hash_algorithm == self.hash_algorithm
+            and record.size == size
+            and record.mtime == mtime
         )
 
-    def _upgrade_legacy_checksum(self, f, dest, checks, size, mtime) -> bool:
+    def _upgrade_legacy_checksum(
+        self, record: FileList, f, dest, checks, size, mtime
+    ) -> bool:
         """Accept a record hashed with an older algorithm (e.g. MD5) if it still matches.
 
         Returns True when the file is unchanged; the record is then rewritten
         with the new algorithm, so switching to SHA-256 never re-copies data.
         """
-        record = getattr(self.bookkeeper, "record", None)
-        old_checksum = getattr(record, "checksum", None)
-        old_algorithm = getattr(record, "hash_algorithm", None) or "md5"
+        old_checksum = record.checksum
+        old_algorithm = record.hash_algorithm or "md5"
         if (
-            record is None
-            or getattr(record, "code", None) != 1
-            or not isinstance(old_checksum, str)
-            or not isinstance(old_algorithm, str)
+            record.code != 1
+            or old_checksum is None
             or old_algorithm == self.hash_algorithm
         ):
             return False
@@ -593,6 +594,7 @@ class Worker(WorkerBase):
             f"{f}: unchanged; upgrading checksum {old_algorithm} -> {self.hash_algorithm}"
         )
         self.bookkeeper.update_record(
+            record,
             record.external_name or dest,
             code=1,
             size=size,
