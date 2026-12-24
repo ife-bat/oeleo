@@ -39,8 +39,9 @@ oeleo run --dry-run --env-file my.env
 oeleo dump-db --format csv --output filelist.csv
 ```
 
-`oeleo run` returns 0 when the run finished, 3 when another run is using the
-same database and 4 when the destination cannot be reached; see
+`oeleo run` returns 0 when the run finished without failed files, 3 when another
+run is using the same database, 4 when the destination cannot be reached and 5
+when one or more files could not be copied; see
 [Exit codes](usage.md#exit-codes).
 
 ## Instrument PCs (offline Windows installer)
