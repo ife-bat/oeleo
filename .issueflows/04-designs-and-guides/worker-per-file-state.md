@@ -15,6 +15,14 @@ read it back. Progress went through `self.status = (key, value)` and
   was ever used outside the worker (forwarded to the reporter).
 - Removed the unused thread-pool path (`use_threads = False`) and `chunkify`.
 
-**Not changed.** The bookkeeper (`DbHandler`) still keeps the current record in
-`self.record` between `register()` and `update_record()`. Changing that touches the
-public `DbHandler` protocol and the app; do it as a separate step if needed.
+**Bookkeeper (follow-up, Dec 2026).** `DbHandler` used to keep the current record in
+`self.record` between `register()` and `update_record()`. Now:
+- `register(f, ...)` returns the record; `is_changed`, `update_record` and `update_stat`
+  take it as their first argument.
+- The worker reads `record.code` directly. The `record` and `code` properties are gone;
+  `SimpleDbHandler.set_code(record, code)` replaces the `code` setter.
+- `MockDbHandler.register()` returns an unsaved `FileList` with code 0, so the worker
+  needs no special case for dry runs.
+
+This changes the public `DbHandler` protocol: a custom handler must return a record from
+`register()` and accept it in the other methods. The app does not use these methods.

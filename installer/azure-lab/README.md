@@ -71,7 +71,9 @@ Connect > Bastion, then sign in with the lab password.
 
 - A Windows domain: the lab PC is standalone, so a SYSTEM task copying to an
   SMB share as the computer account (`DOMAIN\PCNAME$`) is not tested. oeleo
-  copies over SSH here.
+  copies over SSH here. The share with a login (`share_username` and
+  `OELEO_SHARE_PASSWORD`) can be tested against `\\10.40.1.10\raw`, and was in
+  December 2026: it copied all files, also after a reboot.
 - Real instrument software, company proxies and TLS inspection.
 
 ## Can go wrong

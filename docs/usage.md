@@ -8,11 +8,53 @@
 4. Run to copy files.
 5. Repeat from step 3.
 
-Only one run (or check) at a time can use a database: a run holds an operating-system lock on `<database>.lock`. A second run at the same time raises `oeleo.errors.OeleoBusy` and copies nothing; `oeleo run` then prints a message and exits with code 3, and the schedulers skip that interval. The lock goes away with the process, also after a crash, so there is no stale lock to clean up. Dry runs and in-memory databases take no lock.
-
-If the destination cannot be reached (share down, wrong share password, VPN off), `oeleo run` prints one line, `oeleo: cannot reach the destination: ...`, and exits with code 4. The log file has the details.
-
 You can build a worker with the `Worker` class or the factory helpers in `oeleo.workers` (for example `simple_worker` and `ssh_worker`).
+
+## One run at a time
+
+Only one run (or check) at a time can use a database: a run holds an operating-system lock on `<database>.lock`, next to the database file. A second run at the same time copies nothing:
+
+- `oeleo run` prints a message and exits with code 3.
+- `SimpleScheduler` logs a warning and skips that interval.
+- In a script, `Worker.run()` and `Worker.check()` raise `oeleo.errors.OeleoBusy`.
+
+The lock goes away with the process, also after a crash. The `.lock` file itself stays on disk; that is normal, and you do not need to delete it. Dry runs and in-memory databases take no lock.
+
+## Exit codes
+
+`oeleo run` returns one of these codes, for use in scripts and in the Windows Task Scheduler (*Last Run Result*, where 3 is shown as `0x3`):
+
+| Code | Meaning | What to do |
+|-----:|:--------|:-----------|
+| 0 | The run finished. Single files may still have failed; see the note below. | Nothing. |
+| 1 | Unexpected error, with a Python traceback. A missing setting ends up here, for example `KeyError: 'OELEO_BASE_DIR_TO'`. | Read the last line of the traceback. |
+| 2 | Wrong command-line option, unknown target, or a config or `.env` file that is missing or not valid. | Read the message. |
+| 3 | Busy: another run is using the same database. Nothing was copied. | Usually nothing; the other run copies the files. |
+| 4 | The destination cannot be reached: server or VPN down, login refused, or the destination folder does not exist and oeleo did not create it (see [Configuration](configuration.md#core-transfer-settings)). | Read the message, which gives the reason. The next run tries again. |
+
+With code 4, `oeleo run` prints one line, for example:
+
+```text
+oeleo: cannot reach the destination: could not log in to \\server\raw as oeleo: The user name or password is incorrect. (Windows error 1326)
+```
+
+The same reason is written to `oeleo.log`. Code 3 is only printed on screen, not logged.
+
+!!! note "Code 0 does not prove that every file was copied"
+    A file that cannot be read, copied or verified is noted in `oeleo.log` and tried again on the next run, but the exit code is still 0.
+
+In a script, the same situations are the exceptions `OeleoBusy` and `OeleoConnectionError`:
+
+```python
+from oeleo.errors import OeleoBusy, OeleoConnectionError
+
+try:
+    failed_files = worker.run()
+except OeleoBusy:
+    print("another run is using this database")
+except OeleoConnectionError as e:
+    print(f"cannot reach the destination: {e}")
+```
 
 ## Local folder → local folder
 
