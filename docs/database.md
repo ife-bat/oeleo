@@ -20,6 +20,10 @@ Since v0.8:
 
 Nothing to do. When an older database is opened, the new columns are added automatically. A row keyed by base name is taken over by the file whose relative path now identifies it, but only if the row's `external_name` is the destination that file is copied to, so a row is never given to the wrong file. Rows with MD5 checksums are rechecked once with MD5 and rewritten with SHA-256 if the file is unchanged, so switching algorithm never re-copies data.
 
+### Dry runs
+
+A dry run (`oeleo run --dry-run`, or `dry_run=True` in a worker factory) compares the files with the database in the same way as a real run, and prints `Would copy <file> -> <destination>` for each file that is new or changed. It writes nothing to the destination, the database or the transfer log. The database is opened read-only and copied to memory; an older database is upgraded only in that copy, and a database that does not exist is not created (all files then count as new).
+
 ## Status codes
 
 | code | meaning                       |

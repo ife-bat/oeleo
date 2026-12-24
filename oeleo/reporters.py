@@ -354,7 +354,8 @@ class Reporter(ReporterBase):
             if status not in NOT_LOGGED:
                 log.info(status)
         else:
-            simple_console.print(status)
+            # Print file names as they are: no [markup], no line breaks (rich).
+            simple_console.print(status, markup=False, soft_wrap=True)
             log.info(status)
 
     def clear(self):
