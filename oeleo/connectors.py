@@ -11,6 +11,7 @@ from typing import Any, Protocol
 from oeleo import shares, tools
 from oeleo.errors import (
     OeleoConnectionError,
+    OeleoMissingFolder,
     OeleoShutdown,  # noqa: F401  (re-exported: older scripts import it from here)
     OeleoTransferError,
 )
@@ -50,6 +51,13 @@ def register_password(pwd: str | None = None) -> None:
     log.debug(" Password registered!")
 
 
+def _missing_parent_message(directory: PurePath) -> str:
+    return (
+        f"cannot create destination folder {directory}, because {directory.parent} "
+        "does not exist (is the disk or share connected, and the path right?)"
+    )
+
+
 class Connector(Protocol):
     """Connectors are used to establish a connection to the directory and
     provide the functions and methods needed for the movers and checkers.
@@ -80,7 +88,23 @@ class Connector(Protocol):
     def move_func(self, path: Path, to: Path, *args, **kwargs) -> bool: ...
 
     def ensure_connection(self) -> None:
-        """Raise OeleoConnectionError if the destination is unreachable."""
+        """Raise OeleoConnectionError if the destination is unreachable.
+
+        Raise its subclass OeleoMissingFolder if only the folder is missing and
+        `create_directory` can be tried.
+        """
+        ...
+
+    def create_directory(self) -> None:
+        """Create the destination folder, but not its parent folders.
+
+        A missing parent usually means a typing error or a disk or share that is
+        not mounted. Creating the whole path could then put the files on the
+        wrong disk without anyone noticing.
+
+        Raises:
+            OeleoConnectionError: the folder could not be created.
+        """
         ...
 
 
@@ -126,8 +150,10 @@ class LocalConnector(Connector):
             if root:
                 shares.connect_share(root, self.share_username, self.share_password)
         try:
-            if not path.exists() or not path.is_dir():
-                raise OeleoConnectionError(f"Local destination not available: {path}")
+            if not path.exists():
+                raise OeleoMissingFolder(f"destination folder {path} does not exist")
+            if not path.is_dir():
+                raise OeleoConnectionError(f"destination {path} is not a folder")
             path.stat()
             if not os.access(path, os.R_OK | os.X_OK):
                 raise OeleoConnectionError(f"Local destination not accessible: {path}")
@@ -136,6 +162,17 @@ class LocalConnector(Connector):
         except OSError as e:
             raise OeleoConnectionError(
                 f"Local destination not available: {path}"
+            ) from e
+
+    def create_directory(self) -> None:
+        path = Path(self.directory)
+        try:
+            if not path.parent.is_dir():
+                raise OeleoConnectionError(_missing_parent_message(path))
+            path.mkdir(exist_ok=True)
+        except OSError as e:
+            raise OeleoConnectionError(
+                f"could not create destination folder {path}: {e.strerror or e}"
             ) from e
 
     def base_filter_sub_method(self, glob_pattern: Any = "*", **kwargs) -> list[Path]:
@@ -311,14 +348,8 @@ class SSHConnector(Connector):
             except Exception as e:
                 raise OeleoConnectionError("Could not connect") from e
         try:
-            remote_q = self._remote_shell_token(self.directory)
-            if self.is_posix:
-                cmd = f"test -d {remote_q}"
-            else:
-                cmd = f"if not exist {remote_q} exit /b 1"
-            result = self.c.run(cmd, hide=True, in_stream=False, warn=True)
-            if not result.ok:
-                raise OeleoConnectionError(
+            if not self._remote_dir_exists(self.directory):
+                raise OeleoMissingFolder(
                     f"Remote destination not available: {self.directory}"
                 )
         except OeleoConnectionError:
@@ -327,6 +358,33 @@ class SSHConnector(Connector):
             raise OeleoConnectionError(
                 f"Lost connection to remote destination: {self.directory}"
             ) from e
+
+    def _remote_dir_exists(self, remote_dir: PurePath) -> bool:
+        remote_q = self._remote_shell_token(remote_dir)
+        if self.is_posix:
+            cmd = f"test -d {remote_q}"
+        else:
+            cmd = f"if not exist {remote_q} exit /b 1"
+        return self.c.run(cmd, hide=True, in_stream=False, warn=True).ok
+
+    def create_directory(self) -> None:
+        try:
+            # Checked first, because mkdir on a Windows server creates parents too.
+            if not self._remote_dir_exists(self.directory.parent):
+                raise OeleoConnectionError(_missing_parent_message(self.directory))
+            cmd = f"mkdir {self._remote_shell_token(self.directory)}"
+            result = self.c.run(cmd, hide=True, in_stream=False, warn=True)
+        except OeleoConnectionError:
+            raise
+        except Exception as e:
+            raise OeleoConnectionError(
+                f"Lost connection to remote destination: {self.directory}"
+            ) from e
+        if not result.ok:
+            reason = " ".join((result.stderr or "no reason given").split())
+            raise OeleoConnectionError(
+                f"could not create destination folder {self.directory}: {reason}"
+            )
 
     def check_connection_and_exit(self):
         """List the remote folder and exit the program (a manual check while developing)."""

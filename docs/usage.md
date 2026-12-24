@@ -30,7 +30,7 @@ The lock goes away with the process, also after a crash. The `.lock` file itself
 | 1 | Unexpected error, with a Python traceback. A missing setting ends up here, for example `KeyError: 'OELEO_BASE_DIR_TO'`. | Read the last line of the traceback. |
 | 2 | Wrong command-line option, unknown target, or a config or `.env` file that is missing or not valid. | Read the message. |
 | 3 | Busy: another run is using the same database. Nothing was copied. | Usually nothing; the other run copies the files. |
-| 4 | The destination cannot be reached: server or VPN down, login refused, or the destination folder does not exist. | Read the message, which gives the reason. The next run tries again. |
+| 4 | The destination cannot be reached: server or VPN down, login refused, or the destination folder does not exist and oeleo did not create it (see [Configuration](configuration.md#core-transfer-settings)). | Read the message, which gives the reason. The next run tries again. |
 
 With code 4, `oeleo run` prints one line, for example:
 

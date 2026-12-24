@@ -101,6 +101,12 @@ apply_config()         # then oeleo.toml fills in what is not set
 - `OELEO_LOG_DIR`: directory for log files; defaults to the current working directory.
 - `OELEO_RECONNECT`: when `true` / `1` / `yes`, reconnect the destination connector before each changed file (useful on flaky networks). Default is off so SSH runs keep one session across files. A failed copy still reconnects once and retries regardless of this setting. Factories also accept a `reconnect=` kwarg that overrides the env var.
 - **Destination connection checks:** before each `Worker.run` (and again after a copy fails even with reconnect-retry), oeleo probes the destination via `Connector.ensure_connection()`. If the target directory/host/SharePoint library is gone, the current run aborts with `OeleoConnectionError` instead of marking every remaining file as failed. `SimpleScheduler` catches that error, reports it, and waits for the next interval so a temporary VPN/mount outage does not kill the process.
+- **Missing destination folder:** at the start of a run, oeleo creates the destination folder if it does not exist, and says so. It stops with a one-line error (`OeleoConnectionError`, exit code 4 from `oeleo run`) and creates nothing when:
+    - the parent folder is missing too, which usually means a typing error or a disk or share that is not connected;
+    - the database shows that oeleo has copied files to that folder before, so the folder has disappeared. Reconnect the disk or share, or create the folder yourself;
+    - it is a dry run.
+
+    On Linux and macOS, an unmounted disk can leave an empty mount point behind. oeleo cannot tell that from an ordinary folder on the first run, so check that the disk is mounted before you start. SharePoint folders are created on the first upload.
 
 ### Transfer behaviour
 
@@ -144,7 +150,7 @@ How it works:
 - oeleo logs in before every run, so it keeps working after a reboot. The connection is temporary and no drive letter is mapped.
 - If the account is already connected to that server, also as another user, oeleo uses the existing connection.
 - If Windows refuses the login, the run stops with `OeleoConnectionError` and Windows' reason; `oeleo run` [exits with code 4](usage.md#exit-codes).
-- The destination folder must already exist.
+- oeleo creates the destination folder on the first run if only the last folder in the path is missing; see "Missing destination folder" under [Core transfer settings](#core-transfer-settings).
 - Only the destination gets this login, not a source folder on a share. The settings do nothing for a local path or a mapped drive letter, or outside Windows.
 
 In a script, `simple_worker` takes the same values as `share_username=` and `share_password=`.

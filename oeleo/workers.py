@@ -12,6 +12,7 @@ from oeleo.connectors import (
     Connector,
     LocalConnector,
     OeleoConnectionError,
+    OeleoMissingFolder,
     OeleoShutdown,
     OeleoTransferError,
     SharePointConnector,
@@ -378,10 +379,19 @@ class Worker(WorkerBase):
 
     # -------------------------------------------------------------------- run
 
-    def _ensure_external_connection(self):
-        """Probe the destination; report and re-raise if unreachable."""
+    def _ensure_external_connection(self, create_missing: bool = False):
+        """Probe the destination; report and re-raise if unreachable.
+
+        With create_missing, a destination folder that is not there is created
+        if that is safe (see `_create_external_directory`).
+        """
         try:
-            self.external_connector.ensure_connection()
+            try:
+                self.external_connector.ensure_connection()
+            except OeleoMissingFolder:
+                if not create_missing:
+                    raise
+                self._create_external_directory()
         except OeleoConnectionError as e:
             msg = f"Destination connection lost; aborting run ({e})"
             self.reporter.report(msg)
@@ -389,11 +399,31 @@ class Worker(WorkerBase):
             self._set_state("connection-lost")
             raise
 
+    def _create_external_directory(self):
+        """Create the missing destination folder, unless that could hide a problem."""
+        directory = self.external_connector.directory
+        if self.dry_run:
+            raise OeleoMissingFolder(
+                f"destination folder {directory} does not exist "
+                "(a dry run does not create it)"
+            )
+        if self.bookkeeper.has_copies_in(directory):
+            raise OeleoMissingFolder(
+                f"destination folder {directory} is gone, but oeleo has copied files "
+                "to it before; reconnect the disk or share, or create the folder yourself"
+            )
+        self.external_connector.create_directory()
+        msg = f"Created the destination folder {directory}"
+        log.warning(msg)
+        self.reporter.report(msg)
+
     def run(self) -> list[Path]:
         """Copy the files that are new or changed, and update the db.
 
         Only the files in ``self.file_names`` are handled; set them with
-        ``filter_local`` or ``add_local`` first.
+        ``filter_local`` or ``add_local`` first. A missing destination folder is
+        created if its parent folder exists and oeleo has not copied files to
+        it before.
 
         Returns:
             The files that could not be copied (they are tried again next run).
@@ -409,7 +439,7 @@ class Worker(WorkerBase):
     def _run(self) -> list[Path]:
         log.debug("<RUN>")
         self.die_if_necessary()
-        self._ensure_external_connection()
+        self._ensure_external_connection(create_missing=True)
         self._set_state("run")
         self._claimed_external_names = {}
 

@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 import pytest
 
 from oeleo.connectors import SSHConnector
+from oeleo.errors import OeleoConnectionError, OeleoMissingFolder
 
 
 def _missing_env_vars():
@@ -283,3 +284,20 @@ def test_ssh_worker_end_to_end_with_subdirs_verify_and_log(
     assert all(r.code == 1 and r.hash_algorithm == "sha256" for r in rows.values())
     assert len(log_path.read_text().splitlines()) == 2
     assert verify_transfer_log(log_path)[0]
+
+
+@pytest.mark.ssh
+def test_ssh_create_directory(ssh_remote_dir):
+    new = f"{ssh_remote_dir}/new folder"
+    connector = SSHConnector(directory=new, use_password=True)
+    try:
+        with pytest.raises(OeleoMissingFolder):
+            connector.ensure_connection()
+        connector.create_directory()
+        connector.ensure_connection()
+
+        connector.directory = PurePosixPath(ssh_remote_dir) / "missing" / "new"
+        with pytest.raises(OeleoConnectionError, match="missing does not exist"):
+            connector.create_directory()
+    finally:
+        connector.close()

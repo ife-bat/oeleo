@@ -42,8 +42,9 @@ administrator:
    OELEO_SHARE_PASSWORD='...'
    ```
 
-The destination folder must already exist. oeleo logs in before every run, so
-this also works after a reboot. More in
+oeleo creates the destination folder on the first run if it is missing, but not
+the folders above it. It logs in before every run, so this also works after a
+reboot. More in
 [docs/configuration.md](../docs/configuration.md#network-share-login-windows).
 
 ## Checking that it works
