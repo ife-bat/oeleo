@@ -70,9 +70,10 @@ oeleo.cmd --config config\oeleo.toml config show
 oeleo.cmd --config config\oeleo.toml run
 ```
 
-`config show` lists the settings in effect, with passwords masked. Keep
-`--config`: without it oeleo finds the settings but does not read `secrets.env`,
-so every login fails. This runs as you, not as SYSTEM, so a share that opens
+`config show` lists the settings in effect, with passwords masked. Without
+`--config`, oeleo finds the same settings and `secrets.env` through
+`OELEO_CONFIG`, unless the current folder has a `.env` file: then it reads that
+instead of `secrets.env`. This runs as you, not as SYSTEM, so a share that opens
 here can still refuse the task.
 
 ## Why it is set up this way
@@ -84,8 +85,8 @@ them could make SYSTEM copy any file anywhere, so:
   can change and where users cannot create or redirect folders in advance.
   The install folder is fixed for the same reason (also with `/DIR=`).
 - Passwords and client secrets go in `config\secrets.env`, which only SYSTEM
-  and administrators can read. `oeleo --config <file>` loads `secrets.env`
-  from the same folder. The status page and "Run now" run with the user's
+  and administrators can read. `oeleo` loads `secrets.env` from the
+  same folder as its settings file. The status page and "Run now" run with the user's
   rights and therefore without these secrets.
 - The status page runs with the user's own rights and refuses to start with
   "Run as administrator". A web page served by an elevated process could be
@@ -170,7 +171,7 @@ Checked in CI where possible (see "Testing" below); the rest are known risks.
   cannot write the database or logs in Program Files.
 - *Two runs at once.* A manual `oeleo run` while the task is running (or the
   other way round) does not start: it exits with code 3 ("another oeleo run is
-  using this database"), so the task's *Last Result* can show 3. Windows never
+  using this database", also in `oeleo.log`), so the task's *Last Result* can show 3. Windows never
   starts the task itself twice.
 
 **The status page**

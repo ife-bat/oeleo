@@ -67,7 +67,14 @@ starts_with = ["cell", "batch"]  # joined with ";"
 
 **Precedence**, highest first: environment variables, the `.env` file, the config file. A value in the config file never replaces one that is already set.
 
-**Which `.env` the command line reads:** the file given with `--env-file`; otherwise `.env` in the current folder only (parent folders are not searched); and when `--config` is given, only `secrets.env` in the same folder as the config file (if this user can read it), so a stray `.env` cannot override an explicit config file. The Windows installer uses `secrets.env` for passwords and client secrets, readable by SYSTEM and administrators only.
+**Which `.env` the command line reads:** one file, the first of these that applies:
+
+1. The file given with `--env-file`.
+2. With `--config`: `secrets.env` in the same folder as the config file. A `.env` in the current folder is ignored, so it cannot override an explicit config file.
+3. `.env` in the current folder (parent folders are not searched).
+4. `secrets.env` in the same folder as the config file that is used (see above), for example the one `OELEO_CONFIG` points to.
+
+`secrets.env` is skipped if this user cannot read it. It is never combined with a `.env`, because that could send the passwords in it to another server. The Windows installer uses `secrets.env` for passwords and client secrets, readable by SYSTEM and administrators only.
 
 **From the command line:**
 

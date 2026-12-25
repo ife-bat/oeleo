@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if _refuse_if_elevated(no_console):
         return 1
-    # Never search parent folders for .env, and load none with an explicit
+    # Never search parent folders for .env, and ignore ./.env with an explicit
     # --config (the installed shortcut), so the protected config file wins.
     load_env_file(config=args.config)
     cfg_path = status.config_path(args.config)

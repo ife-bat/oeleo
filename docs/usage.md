@@ -39,7 +39,7 @@ With code 4, `oeleo run` prints one line, for example:
 oeleo: cannot reach the destination: could not log in to \\server\raw as oeleo: The user name or password is incorrect. (Windows error 1326)
 ```
 
-The same reason is written to `oeleo.log`. Code 3 is only printed on screen, not logged.
+The same reason is written to `oeleo.log`. The message for code 3 is logged there too.
 
 With code 5, it prints how many files failed:
 

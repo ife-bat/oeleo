@@ -28,6 +28,8 @@ import oeleo
 if TYPE_CHECKING:
     from oeleo.workers import Worker
 
+log = logging.getLogger("oeleo")
+
 TARGETS = ("local", "ssh", "sharepoint")
 
 
@@ -66,6 +68,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     except OeleoBusy as e:
         # Not an error: the other run copies the files. Exit code 3 tells
         # scripts (and the Task Scheduler's "Last Result") that nothing ran.
+        # Logged as info, because a warning would also show up on screen.
+        log.info(f"{e}; nothing done this time (exit code 3)")
         print(f"oeleo: {e}; nothing done this time", file=sys.stderr)
         return 3
     except OeleoConnectionError as e:
@@ -155,7 +159,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--env-file",
         default=None,
         help="Read settings from this .env file (default: .env in the current "
-        "folder, and none when --config is given).",
+        "folder, else secrets.env next to the config file; with --config only the "
+        "latter).",
     )
     parser.add_argument(
         "--config",
