@@ -62,7 +62,7 @@ def tray():
     """A tray reporter with pystray and its threads replaced by mocks."""
     fake_pystray = MagicMock()
     with (
-        patch.dict(sys.modules, {"pystray": fake_pystray}),
+        patch.dict(sys.modules, {"pystray": fake_pystray, "PIL": MagicMock()}),
         patch.object(reporters, "Thread", MagicMock()),
         patch.object(reporters.time, "sleep"),
     ):
@@ -84,8 +84,10 @@ def test_a_run_without_tray_does_not_import_the_tray_libraries(tmp_path):
     assert result.returncode == 0, result.stderr
 
 
-def test_tray_without_pystray_still_works():
-    with patch.dict(sys.modules, {"pystray": None}):  # None: import fails
+@pytest.mark.parametrize("missing", ["pystray", "PIL"])
+def test_tray_without_its_libraries_still_works(missing):
+    modules = {"pystray": MagicMock(), "PIL": MagicMock(), missing: None}
+    with patch.dict(sys.modules, modules):  # None: import fails
         r = LogAndTrayReporter()
     assert r.icon is None
     r.notify("nothing to show")

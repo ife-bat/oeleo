@@ -24,10 +24,7 @@ log = logging.getLogger("oeleo")
 
 
 def create_icon(width, height, color1, color2):
-    try:
-        from PIL import Image, ImageDraw
-    except ImportError:
-        return None
+    from PIL import Image, ImageDraw
 
     image = Image.new("RGB", (width, height), color1)
     dc = ImageDraw.Draw(image)
@@ -227,10 +224,11 @@ class LogAndTrayReporter(ReporterBase):
         # pystray and Pillow (slow on a new install, and they need a display).
         try:
             import pystray
+
+            self._make_all_icons()  # imports Pillow
         except ImportError:
             self.icon = None
             return
-        self._make_all_icons()
         self.icon = pystray.Icon(
             name,
             self.icon_image["oeleo"],
