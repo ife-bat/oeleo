@@ -62,7 +62,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     try:
         worker.connect_to_db()
         worker.filter_local()
-        worker.run()
+        failed_files = worker.run()
     except OeleoBusy as e:
         # Not an error: the other run copies the files. Exit code 3 tells
         # scripts (and the Task Scheduler's "Last Result") that nothing ran.
@@ -75,6 +75,16 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 4
     finally:
         worker.close()
+
+    if failed_files:
+        # The other files are done and these are tried again next run. Exit code 5
+        # keeps the Task Scheduler from showing the run as a success.
+        print(
+            f"oeleo: {len(failed_files)} of {len(worker.file_names)} files could not "
+            "be copied; see oeleo.log. They are tried again on the next run",
+            file=sys.stderr,
+        )
+        return 5
     return 0
 
 

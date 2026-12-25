@@ -26,11 +26,12 @@ The lock goes away with the process, also after a crash. The `.lock` file itself
 
 | Code | Meaning | What to do |
 |-----:|:--------|:-----------|
-| 0 | The run finished. Single files may still have failed; see the note below. | Nothing. |
+| 0 | The run finished and no file failed. | Nothing. |
 | 1 | Unexpected error, with a Python traceback. A missing setting ends up here, for example `KeyError: 'OELEO_BASE_DIR_TO'`. | Read the last line of the traceback. |
 | 2 | Wrong command-line option, unknown target, or a config or `.env` file that is missing or not valid. | Read the message. |
 | 3 | Busy: another run is using the same database. Nothing was copied. | Usually nothing; the other run copies the files. |
 | 4 | The destination cannot be reached: server or VPN down, login refused, or the destination folder does not exist and oeleo did not create it (see [Configuration](configuration.md#core-transfer-settings)). | Read the message, which gives the reason. The next run tries again. |
+| 5 | The run finished, but one or more files could not be read, copied or verified. The other files were copied. | Look in `oeleo.log` for the files and the reasons. The next run tries them again. |
 
 With code 4, `oeleo run` prints one line, for example:
 
@@ -40,10 +41,16 @@ oeleo: cannot reach the destination: could not log in to \\server\raw as oeleo: 
 
 The same reason is written to `oeleo.log`. Code 3 is only printed on screen, not logged.
 
-!!! note "Code 0 does not prove that every file was copied"
-    A file that cannot be read, copied or verified is noted in `oeleo.log` and tried again on the next run, but the exit code is still 0.
+With code 5, it prints how many files failed:
 
-In a script, the same situations are the exceptions `OeleoBusy` and `OeleoConnectionError`:
+```text
+oeleo: 1 of 12 files could not be copied; see oeleo.log. They are tried again on the next run
+```
+
+!!! note "Files that are waiting do not count as failed"
+    A file that changed less than `OELEO_MIN_FILE_AGE` seconds ago is left for a later run, and the exit code is still 0.
+
+In a script, codes 3 and 4 are the exceptions `OeleoBusy` and `OeleoConnectionError`, and the files behind code 5 are the list that `Worker.run()` returns:
 
 ```python
 from oeleo.errors import OeleoBusy, OeleoConnectionError

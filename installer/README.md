@@ -54,11 +54,12 @@ Start the task with **Run now** on the status page, then look at the task's
 
 | Last Run Result | Meaning |
 | --- | --- |
-| `0x0` | The run finished. Files that failed are in `oeleo.log` and are tried again. |
+| `0x0` | The run finished and no file failed. |
 | `0x1` | Unexpected error, for example a setting missing from `oeleo.toml`. Run by hand (below) to see it. |
 | `0x2` | `oeleo.toml` is missing or not valid. |
 | `0x3` | Another run was using the database; nothing was copied this time. |
 | `0x4` | The destination cannot be reached. The reason is in `data\logs\oeleo.log`. |
+| `0x5` | The run finished, but one or more files failed. They are in `data\logs\oeleo.log` and are tried again next run. |
 
 To see the message on screen, run oeleo by hand in a command prompt opened with
 "Run as administrator":
