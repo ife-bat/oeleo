@@ -33,7 +33,7 @@ def test_split_host_port():
 def test_build_rsync_command(monkeypatch):
     monkeypatch.setattr(tools.sys, "platform", "linux")
     cmd = tools.build_rsync_command(
-        Path("/data/a b.res"),
+        PurePosixPath("/data/a b.res"),  # a Linux path, also when run on Windows
         "/srv/raw/a b.res",
         "lab",
         "srv:2222",
@@ -159,10 +159,9 @@ def test_token_cache_is_written_owner_only(tmp_path):
 def test_ssh_sftp_upload_uses_temporary_name_then_renames(ssh_env, monkeypatch):
     monkeypatch.setattr(tools, "rsync_local_available", lambda: False)
     con = _ssh()
-    assert con.move_func(Path("/local/a.res"), PurePosixPath("/srv/sub/a.res"))
-    con.c.put.assert_called_once_with(
-        "/local/a.res", remote="/srv/sub/.a.res.oeleo-part"
-    )
+    local = Path("/local/a.res")
+    assert con.move_func(local, PurePosixPath("/srv/sub/a.res"))
+    con.c.put.assert_called_once_with(str(local), remote="/srv/sub/.a.res.oeleo-part")
     con.c.sftp.return_value.posix_rename.assert_called_once_with(
         "/srv/sub/.a.res.oeleo-part", "/srv/sub/a.res"
     )
