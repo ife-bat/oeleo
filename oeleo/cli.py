@@ -58,9 +58,21 @@ def cmd_run(args: argparse.Namespace) -> int:
             f"oeleo: OELEO_TARGET must be one of {', '.join(TARGETS)}", file=sys.stderr
         )
         return 2
-    from oeleo.errors import OeleoBusy, OeleoConnectionError
+    from oeleo.errors import OeleoBusy, OeleoConnectionError, OeleoMissingLogin
 
-    worker = _make_worker(target, args.dry_run)
+    try:
+        worker = _make_worker(target, args.dry_run)
+    except OeleoMissingLogin:
+        # Naming the file that was read shows when a .env in the current folder
+        # was used instead of the installed secrets.env.
+        message = (
+            "no login for the SSH server: set OELEO_PASSWORD, or OELEO_KEY_FILENAME "
+            f"for a key file (.env or secrets.env read: {args.env_file_used or 'none'})"
+        )
+        # Logged as info, because a warning would also show up on screen.
+        log.info(f"{message} (exit code 2)")
+        print(f"oeleo: {message}", file=sys.stderr)
+        return 2
     try:
         worker.connect_to_db()
         worker.filter_local()
@@ -234,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # .env first, then the config file without overriding: the environment wins.
     try:
-        load_env_file(args.env_file, args.config)
+        args.env_file_used = load_env_file(args.env_file, args.config)
         args.config_used = apply_config(args.config)
     except (FileNotFoundError, ValueError) as e:
         print(f"oeleo: {e}", file=sys.stderr)

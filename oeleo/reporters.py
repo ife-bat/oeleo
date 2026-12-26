@@ -193,16 +193,17 @@ class LogAndTrayReporter(ReporterBase):
         self.notify("Force run requested", title="oeleo")
 
     def _update_icon(self):
-        while True:
-            self.icon.icon = (
+        # close() clears self.icon while this thread runs, so use one reference.
+        while (icon := self.icon) is not None:
+            icon.icon = (
                 self.icon_image.get(self.status_message) or self.icon_image["oeleo"]
             )
             status = self.status_message or "idle"
             if self.last_status_at is not None:
                 status_time = self._format_time(self.last_status_at)
-                self.icon.title = f"oeleo - {status} ({status_time})"
+                icon.title = f"oeleo - {status} ({status_time})"
             else:
-                self.icon.title = f"oeleo - {status}"
+                icon.title = f"oeleo - {status}"
             time.sleep(0.1)
 
     def _make_all_icons(self):
@@ -316,6 +317,7 @@ class LogAndTrayReporter(ReporterBase):
             return
         icon = self.icon
         self.icon = None  # idempotent if close() runs again after tray quit
+        self.icon_update_thread.join(timeout=1)  # no updates on a stopped icon
         if not silent:
             icon.notify("oeleo finished for now.")
             time.sleep(4)
