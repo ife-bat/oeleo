@@ -9,6 +9,10 @@ class OeleoMissingFolder(OeleoConnectionError):
     """Raised when the destination answers, but the destination folder is not there."""
 
 
+class OeleoMissingLogin(ValueError):
+    """Raised when there is no password or key file to log in with."""
+
+
 class OeleoTransferError(Exception):
     """Raised when a connected file operation (e.g. checksum) fails."""
 

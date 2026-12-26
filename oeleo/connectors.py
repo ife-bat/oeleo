@@ -12,6 +12,7 @@ from oeleo import shares, tools
 from oeleo.errors import (
     OeleoConnectionError,
     OeleoMissingFolder,
+    OeleoMissingLogin,
     OeleoShutdown,  # noqa: F401  (re-exported: older scripts import it from here)
     OeleoTransferError,
 )
@@ -249,7 +250,7 @@ class SSHConnector(Connector):
             try:
                 self.session_password = os.environ["OELEO_PASSWORD"]
             except KeyError as e:
-                raise ValueError(
+                raise OeleoMissingLogin(
                     "OELEO_PASSWORD is required when use_password=True"
                 ) from e
         else:
@@ -316,14 +317,17 @@ class SSHConnector(Connector):
                 try:
                     password = os.environ["OELEO_PASSWORD"]
                 except KeyError as e:
-                    raise ValueError(
+                    raise OeleoMissingLogin(
                         "OELEO_PASSWORD is required when use_password=True"
                     ) from e
             connect_kwargs = {"password": password}
         else:
-            connect_kwargs = {
-                "key_filename": [os.environ["OELEO_KEY_FILENAME"]],
-            }
+            key_filename = os.environ.get("OELEO_KEY_FILENAME")
+            if not key_filename:
+                raise OeleoMissingLogin(
+                    "OELEO_KEY_FILENAME is required when use_password=False"
+                )
+            connect_kwargs = {"key_filename": [key_filename]}
         connection_class = _fabric_connection_class()
         self.c = connection_class(
             host=self.host, user=self.username, connect_kwargs=connect_kwargs

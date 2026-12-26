@@ -28,7 +28,7 @@ The lock goes away with the process, also after a crash. The `.lock` file itself
 |-----:|:--------|:-----------|
 | 0 | The run finished and no file failed. | Nothing. |
 | 1 | Unexpected error, with a Python traceback. A missing setting ends up here, for example `KeyError: 'OELEO_BASE_DIR_TO'`. | Read the last line of the traceback. |
-| 2 | Wrong command-line option, unknown target, or a config or `.env` file that is missing or not valid. | Read the message. |
+| 2 | Wrong command-line option, unknown target, no password or key file for the SSH server, or a config or `.env` file that is missing or not valid. | Read the message. |
 | 3 | Busy: another run is using the same database. Nothing was copied. | Usually nothing; the other run copies the files. |
 | 4 | The destination cannot be reached: server or VPN down, login refused, or the destination folder does not exist and oeleo did not create it (see [Configuration](configuration.md#core-transfer-settings)). | Read the message, which gives the reason. The next run tries again. |
 | 5 | The run finished, but one or more files could not be read, copied or verified. The other files were copied. | Look in `oeleo.log` for the files and the reasons. The next run tries them again. |
@@ -39,7 +39,7 @@ With code 4, `oeleo run` prints one line, for example:
 oeleo: cannot reach the destination: could not log in to \\server\raw as oeleo: The user name or password is incorrect. (Windows error 1326)
 ```
 
-The same reason is written to `oeleo.log`. The message for code 3 is logged there too.
+The same reason is written to `oeleo.log`. The messages for code 3 and for a missing SSH login (code 2) are logged there too.
 
 With code 5, it prints how many files failed:
 

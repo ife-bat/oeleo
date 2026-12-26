@@ -87,3 +87,26 @@ def test_run_rejects_unknown_target(capsys):
         assert e.code == 2
     else:
         raise AssertionError("expected argparse to reject the target")
+
+
+@pytest.mark.parametrize("password_only", [False, True])
+def test_run_without_an_ssh_login_says_so(
+    local_setup, tmp_path, monkeypatch, capsys, password_only
+):
+    # For example a .env in the current folder, read instead of secrets.env.
+    _src, _dst, options = local_setup
+    for name in ("OELEO_PASSWORD", "OELEO_KEY_FILENAME"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("OELEO_USERNAME", "tester")
+    monkeypatch.setenv("OELEO_EXTERNAL_HOST", "localhost")
+    if password_only:
+        monkeypatch.setattr("oeleo.workers._resolve_use_password", lambda _: True)
+
+    assert cli.main([*options, "run", "--target", "ssh"]) == 2
+
+    err = capsys.readouterr().err
+    assert "OELEO_PASSWORD" in err
+    assert "OELEO_KEY_FILENAME" in err
+    assert str(tmp_path / "test.env") in err  # which file was read
+    assert "Traceback" not in err
+    assert "OELEO_KEY_FILENAME" in (tmp_path / "oeleo.log").read_text()

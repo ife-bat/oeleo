@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from oeleo.connectors import SSHConnector
+from oeleo.errors import OeleoMissingLogin
 
 
 @pytest.fixture
@@ -82,3 +83,17 @@ def test_password_auth_connect_uses_session_password(monkeypatch):
         connect_kwargs={"password": "secret"},
     )
     assert connector.c is fake_connection
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_key_auth_connect_without_key_file_is_a_clear_error(
+    key_ssh_env, monkeypatch, value
+):
+    if value is None:
+        monkeypatch.delenv("OELEO_KEY_FILENAME")
+    else:
+        monkeypatch.setenv("OELEO_KEY_FILENAME", value)
+    connector = SSHConnector(directory="/tmp/remote", use_password=False)
+
+    with pytest.raises(OeleoMissingLogin, match="OELEO_KEY_FILENAME"):
+        connector.connect()

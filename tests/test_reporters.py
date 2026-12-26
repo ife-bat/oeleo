@@ -152,3 +152,17 @@ def test_tray_open_log_failure_is_reported(tray, tmp_path):
     ):
         r._on_open_log_clicked(None, None)
     icon.notify.assert_called_with("Failed to open log file")
+
+
+def test_tray_icon_updates_stop_when_the_icon_is_closed(tray):
+    r, icon = tray
+    updates = []
+
+    def close_during_update(_seconds):
+        updates.append(icon.title)
+        r.icon = None  # what close() does while the update thread runs
+
+    with patch("oeleo.reporters.time.sleep", side_effect=close_during_update):
+        r._update_icon()  # returns instead of raising AttributeError
+
+    assert len(updates) == 1
