@@ -38,7 +38,7 @@ log = logging.getLogger("oeleo")
 
 CONFIG_ENV_VAR = "OELEO_CONFIG"
 CONFIG_FILE_NAME = "oeleo.toml"
-SECRETS_FILE_NAME = "secrets.env"  # next to an explicit config file
+SECRETS_FILE_NAME = "secrets.env"  # next to the config file
 
 # TOML table name -> environment variable prefix
 SECTIONS = {"oeleo": "OELEO_", "app": "OA_"}
@@ -157,13 +157,22 @@ def load_env_file(
 
     - ``env_file`` given: load exactly that file.
     - else, with an explicit ``config`` (as installed services use): load only
-      ``secrets.env`` next to the config file, if it exists and this user may
-      read it. The installer makes that file readable by SYSTEM and
-      administrators only, for passwords and client secrets.
-    - else: load ``.env`` from the current folder only. Parent folders are not
-      searched, because they may be writable by other users.
+      ``secrets.env`` next to that config file.
+    - else, with a ``.env`` in the current folder: load only that. Parent
+      folders are not searched, because they may be writable by other users.
+    - else: load ``secrets.env`` next to the config file that
+      :func:`find_config` finds, for example through ``$OELEO_CONFIG``.
+
+    ``secrets.env`` is for passwords and client secrets. It is skipped if it
+    does not exist or this user may not read it: the installer makes it
+    readable by SYSTEM and administrators only. It is never combined with a
+    ``.env``, which could send those passwords to another server.
 
     Returns the file that was loaded, or None.
+
+    Raises:
+        FileNotFoundError: ``env_file``, or the file in ``$OELEO_CONFIG``, does
+            not exist.
     """
     import dotenv
 
@@ -173,6 +182,8 @@ def load_env_file(
         path = Path(config).expanduser().with_name(SECRETS_FILE_NAME)
     else:
         path = Path.cwd() / ".env"
+        if not path.is_file() and (found := find_config()):
+            path = found.with_name(SECRETS_FILE_NAME)
     if not path.is_file():
         if env_file:
             raise FileNotFoundError(f".env file not found: {path}")

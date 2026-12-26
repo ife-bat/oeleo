@@ -129,7 +129,11 @@ def test_cli_run_says_busy_and_returns_3(dirs, monkeypatch, capsys):
         assert cli.main(["run"]) == 3
     finally:
         lock.release()
-    assert "another oeleo run" in capsys.readouterr().err
+    # Said once on screen, and kept in the log for runs nobody watches.
+    assert capsys.readouterr().err.count("another oeleo run") == 1
+    log_text = (db.parent / "oeleo.log").read_text()
+    assert "another oeleo run" in log_text
+    assert "exit code 3" in log_text
     assert not (dst / "a.res").exists()
 
 

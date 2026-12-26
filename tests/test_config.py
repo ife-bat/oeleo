@@ -170,6 +170,49 @@ def test_explicit_config_loads_secrets_next_to_it(clean_env, tmp_path):
     assert "OELEO_DB_NAME" not in os.environ  # ./.env is not read with --config
 
 
+@pytest.fixture
+def installed(clean_env, tmp_path):
+    """Laid out as the Windows installer does it: OELEO_CONFIG points at the settings."""
+    cfg_dir = tmp_path / "config"
+    path = config.write_config({"oeleo": {"db_name": "cfg.db"}}, cfg_dir / "oeleo.toml")
+    (cfg_dir / "secrets.env").write_text("OELEO_PASSWORD=pw\n")
+    clean_env.setenv("OELEO_CONFIG", str(path))
+    return cfg_dir
+
+
+def test_cli_without_config_option_reads_installed_secrets(installed, capsys):
+    assert cli.main(["config", "show"]) == 0
+    out = capsys.readouterr().out
+    assert "OELEO_DB_NAME=cfg.db" in out
+    assert os.environ["OELEO_PASSWORD"] == "pw"
+
+
+def test_secrets_next_to_the_user_config_are_read(clean_env):
+    path = config.write_config({"oeleo": {}}, config.user_config_path())
+    secrets = path.with_name("secrets.env")
+    secrets.write_text("OELEO_PASSWORD=pw\n")
+    assert config.load_env_file() == secrets
+
+
+def test_env_file_in_current_folder_is_not_mixed_with_secrets(installed, tmp_path):
+    # Otherwise a stray .env could send the installed password to another server.
+    (tmp_path / ".env").write_text("OELEO_EXTERNAL_HOST=other\n")
+    assert config.load_env_file() == tmp_path / ".env"
+    assert "OELEO_PASSWORD" not in os.environ
+
+
+def test_environment_wins_over_secrets(installed, clean_env):
+    clean_env.setenv("OELEO_PASSWORD", "from_env")
+    config.load_env_file()
+    assert os.environ["OELEO_PASSWORD"] == "from_env"
+
+
+def test_cli_reports_missing_config_from_variable(clean_env, tmp_path, capsys):
+    clean_env.setenv("OELEO_CONFIG", str(tmp_path / "nope.toml"))
+    assert cli.main(["config", "show"]) == 2
+    assert "not found" in capsys.readouterr().err
+
+
 def test_unreadable_secrets_are_skipped(clean_env, tmp_path, monkeypatch):
     import dotenv
 
