@@ -9,14 +9,6 @@ from threading import Thread
 from typing import Any, Protocol
 
 try:
-    import pystray
-    from PIL import Image, ImageDraw
-except ImportError:
-    Image = None
-    ImageDraw = None
-    pystray = None
-
-try:
     from rich.progress import Progress as RichProgress
     from rich.progress import SpinnerColumn, TextColumn
 except ImportError:  # rich is optional: progress display is then skipped
@@ -32,8 +24,7 @@ log = logging.getLogger("oeleo")
 
 
 def create_icon(width, height, color1, color2):
-    if Image is None:
-        return None
+    from PIL import Image, ImageDraw
 
     image = Image.new("RGB", (width, height), color1)
     dc = ImageDraw.Draw(image)
@@ -229,10 +220,15 @@ class LogAndTrayReporter(ReporterBase):
 
     def create_tray_icon(self, name="oeleo"):
         log.debug("Creating tray icon")
-        if pystray is None:
+        # Imported here, not at the top: runs without a tray icon must not load
+        # pystray and Pillow (slow on a new install, and they need a display).
+        try:
+            import pystray
+
+            self._make_all_icons()  # imports Pillow
+        except ImportError:
             self.icon = None
             return
-        self._make_all_icons()
         self.icon = pystray.Icon(
             name,
             self.icon_image["oeleo"],

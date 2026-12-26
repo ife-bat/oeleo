@@ -1,6 +1,9 @@
 """Reporters: console/log output, the tray icon and force-run requests."""
 
 import logging
+import os
+import subprocess
+import sys
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
@@ -57,8 +60,9 @@ def test_progress_without_rich_is_a_no_op():
 @pytest.fixture
 def tray():
     """A tray reporter with pystray and its threads replaced by mocks."""
+    fake_pystray = MagicMock()
     with (
-        patch.object(reporters, "pystray", MagicMock()) as fake_pystray,
+        patch.dict(sys.modules, {"pystray": fake_pystray, "PIL": MagicMock()}),
         patch.object(reporters, "Thread", MagicMock()),
         patch.object(reporters.time, "sleep"),
     ):
@@ -66,8 +70,24 @@ def tray():
         yield r, fake_pystray.Icon.return_value
 
 
-def test_tray_without_pystray_still_works():
-    with patch.object(reporters, "pystray", None):
+def test_a_run_without_tray_does_not_import_the_tray_libraries(tmp_path):
+    """Loading them is slow on a new install, and fails without a display."""
+    for name in ("pystray", "PIL"):
+        (tmp_path / f"{name}.py").write_text(f"raise RuntimeError('{name} loaded')")
+    env = {**os.environ, "PYTHONPATH": str(tmp_path)}
+    result = subprocess.run(
+        [sys.executable, "-c", "import oeleo.workers, oeleo.schedulers"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("missing", ["pystray", "PIL"])
+def test_tray_without_its_libraries_still_works(missing):
+    modules = {"pystray": MagicMock(), "PIL": MagicMock(), missing: None}
+    with patch.dict(sys.modules, modules):  # None: import fails
         r = LogAndTrayReporter()
     assert r.icon is None
     r.notify("nothing to show")
