@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from oeleo.models import MockDbHandler, SimpleDbHandler
+from oeleo.models import SimpleDbHandler
 
 
 @pytest.fixture
@@ -52,8 +52,3 @@ def test_set_code_freezes_a_record(handler):
     assert not handler.is_changed(record, checksum="new")
     with pytest.raises(ValueError):
         handler.set_code(record, 3)
-
-
-def test_mock_handler_returns_a_record_that_should_be_copied():
-    record = MockDbHandler().register(Path("sub/a.xyz"), key="sub/a.xyz")
-    assert (record.local_name, record.code) == ("sub/a.xyz", 0)

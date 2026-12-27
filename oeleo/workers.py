@@ -688,7 +688,13 @@ class Worker(WorkerBase):
         return self._default_external_name_generator(f)
 
     def close(self):
+        """Close the database, the external connection and the reporter.
+
+        The database file can then be moved or deleted, also on Windows. Call
+        `connect_to_db` before using the worker again.
+        """
         self.reporter.report("<CLOSE WORKER>")
+        self.bookkeeper.close()  # first, so a failing connection cannot prevent it
         self.external_connector.close()
         self.reporter.close()
 
