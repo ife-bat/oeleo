@@ -169,7 +169,7 @@ In a script, `simple_worker` takes the same values as `share_username=` and `sha
 - `OELEO_PASSWORD`: SSH password (used when connecting with password).
 - `OELEO_KEY_FILENAME`: SSH private key path (used when connecting with key-pair).
 
-Key-pair login is used when `OELEO_KEY_FILENAME` is set; otherwise password login when `OELEO_PASSWORD` is set (for the installed scheduled task, put it in `config\secrets.env`).
+Key-pair login is used when `OELEO_KEY_FILENAME` is set; otherwise password login when `OELEO_PASSWORD` is set (for the installed scheduled task, put it in `config\secrets.env`). If neither is set, or the one that is set is empty, `oeleo run` stops with [exit code 2](usage.md#exit-codes) and names both settings.
 
 ### SharePoint connector settings
 

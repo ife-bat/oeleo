@@ -7,7 +7,7 @@ Day-to-day toolchain is **uv** (`uv.lock` is committed). Requires Python `>=3.11
 # (--all-extras also adds pystray, which needs a display on Linux)
 uv sync --extra ssh --extra sharepoint --extra rich --extra watch
 
-# Unit tests (default / CI path)
+# Unit tests (CI runs these on Linux and Windows)
 uv run pytest -m "not ssh"
 
 # SSH integration tests (needs a local SSH server — see tests/README.md)

@@ -22,7 +22,7 @@ Nothing to do. When an older database is opened, the new columns are added autom
 
 ### Dry runs
 
-A dry run (`oeleo run --dry-run`, or `dry_run=True` in a worker factory) compares the files with the database in the same way as a real run, and prints `Would copy <file> -> <destination>` for each file that is new or changed. It writes nothing to the destination, the database or the transfer log. The database is opened read-only and copied to memory; an older database is upgraded only in that copy, and a database that does not exist is not created (all files then count as new).
+A [dry run](usage.md#dry-run-see-what-would-be-copied) never changes the database file. The database is opened read-only and copied to memory; an older database is upgraded only in that copy, and a database that does not exist is not created (all files then count as new). If you use your own bookkeeper class instead of `SimpleDbHandler`, it is not called in a dry run: all files count as new, and a warning is logged.
 
 ## Status codes
 

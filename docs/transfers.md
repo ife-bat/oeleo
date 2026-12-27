@@ -10,7 +10,7 @@ For each file in the source folder that passes the filters:
 2. **Quick check.** If the file's size and modification time equal what was stored after its last successful copy, oeleo skips it without reading it (`quick_check`, on by default). Re-running over 200 unchanged 5 MB files took 0.95 s with hashing and 0.08 s with the quick check in our test; the gain grows with data volume and slow disks or shares. Turn it off if your instrument rewrites files without changing their time stamp.
 3. **Checksum.** Otherwise the file is hashed (SHA-256 by default) and compared with the database. Only new or changed files are copied.
 
-Files are identified by their path relative to the source folder, so `exp_1/data.csv` and `exp_2/data.csv` are tracked separately. If two source files would be written to the same destination file (for example `include_subdirs=True` with `external_subdirs=False`), the second one is skipped and an error is reported instead of overwriting the first.
+Files are identified by their path relative to the source folder, so `exp_1/data.csv` and `exp_2/data.csv` are tracked separately. If two source files would be written to the same destination file (for example `include_subdirs=True` with `external_subdirs=False`), the second one is skipped and an error is reported instead of overwriting the first. It counts as a failed file, so `oeleo run` ends with [exit code 5](usage.md#exit-codes) until you change the names or settings.
 
 ### Path filters
 
@@ -57,7 +57,7 @@ The program in use is logged at the start of a run (`SSHConnector copy tool: rsy
 
 ### Verification
 
-With `verify=True` (default), after each copy oeleo checksums the file on the destination (local hash, `sha256sum` on an SSH server, a download for SharePoint) and only records the file as done if it matches. A failed verification is reported and the file is tried again on the next run. For SharePoint this means each file is downloaded once after upload; set `verify=False` if that is too costly.
+With `verify=True` (default), after each copy oeleo checksums the file on the destination (local hash, `sha256sum` on an SSH server, a download for SharePoint) and only records the file as done if it matches. A failed verification is reported, `oeleo run` ends with [exit code 5](usage.md#exit-codes), and the file is tried again on the next run. For SharePoint this means each file is downloaded once after upload; set `verify=False` if that is too costly.
 
 ### Hash algorithm
 

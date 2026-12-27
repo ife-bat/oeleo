@@ -9,7 +9,7 @@ Examples
 oeleo version
 oeleo run                      # one pass, local -> local
 oeleo run --target ssh         # one pass, local -> SSH server (needs oeleo[ssh])
-oeleo run --dry-run --env-file my.env
+oeleo --env-file my.env run --dry-run
 oeleo dump-db --format csv --output filelist.csv
 oeleo config show              # settings in effect, secrets masked
 oeleo config init              # save current OELEO_/OA_ settings to a config file
