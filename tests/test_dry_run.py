@@ -51,7 +51,7 @@ def _run(folder: Path, **kwargs):
     worker.connect_to_db()
     worker.filter_local()
     failed = worker.run()
-    worker.bookkeeper.close()  # Windows cannot delete or move an open database
+    worker.close()  # Windows cannot delete or move an open database
     return [call.args[0] for call in reporter.report.call_args_list], failed
 
 

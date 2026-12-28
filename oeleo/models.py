@@ -1,6 +1,5 @@
 import datetime
 import logging
-import random
 from pathlib import Path, PurePath
 from typing import Any, Protocol
 
@@ -76,6 +75,8 @@ class DbHandler(Protocol):
 
     def initialize_db(self): ...
 
+    def close(self): ...
+
     def register(
         self, f: Path, key: str | None = None, external_name: str | None = None
     ) -> FileList: ...
@@ -89,36 +90,6 @@ class DbHandler(Protocol):
     def update_stat(self, record: FileList, size: int | None, mtime: float | None): ...
 
     def has_copies_in(self, directory: PurePath) -> bool: ...
-
-
-class MockDbHandler(DbHandler):
-    def __init__(self):
-        self.db_name = "mock"
-
-    def initialize_db(self):
-        log.debug("mock initialize_db")
-
-    def register(
-        self, f: Path, key: str | None = None, external_name: str | None = None
-    ) -> FileList:
-        log.debug(f"mock register {key or f}")
-        return FileList(local_name=key or Path(f).name, code=0)  # never saved
-
-    def is_changed(self, record: FileList, **checks: Any) -> bool:
-        _is_changed = random.choice([True, False])
-        log.debug(f"mock is_changed({checks}) -> {_is_changed}")
-        return _is_changed
-
-    def update_record(
-        self, record: FileList, external_name: Path | str, code: int = 1, **checks: Any
-    ):
-        log.debug(f"mock update_record({external_name}, {checks})")
-
-    def update_stat(self, record: FileList, size: int | None, mtime: float | None):
-        pass
-
-    def has_copies_in(self, directory: PurePath) -> bool:
-        return False
 
 
 class SimpleDbHandler(DbHandler):

@@ -21,8 +21,9 @@ read it back. Progress went through `self.status = (key, value)` and
   take it as their first argument.
 - The worker reads `record.code` directly. The `record` and `code` properties are gone;
   `SimpleDbHandler.set_code(record, code)` replaces the `code` setter.
-- `MockDbHandler.register()` returns an unsaved `FileList` with code 0, so the worker
-  needs no special case for dry runs.
+- `Worker.close()` closes the bookkeeper, so `DbHandler` also has `close()`.
+- `MockDbHandler` is removed: dry runs use `DryRunDbHandler`, a copy in memory of the
+  real database.
 
 This changes the public `DbHandler` protocol: a custom handler must return a record from
 `register()` and accept it in the other methods. The app does not use these methods.

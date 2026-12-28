@@ -16,6 +16,10 @@ Since v0.8:
 - New columns: `hash_algorithm` (empty means MD5, as written by older versions), `size` and `mtime` (used to skip hashing unchanged files).
 - Each `SimpleDbHandler` has its own database connection, so several workers with different databases can run in the same Python process.
 
+### Moving or deleting the database
+
+Call `worker.close()` first. It closes the database file, which Windows otherwise refuses to move or delete until the program exits. A scheduler closes its worker when it stops. A custom bookkeeper needs a `close()` method too.
+
 ### Upgrading an older database
 
 Nothing to do. When an older database is opened, the new columns are added automatically. A row keyed by base name is taken over by the file whose relative path now identifies it, but only if the row's `external_name` is the destination that file is copied to, so a row is never given to the wrong file. Rows with MD5 checksums are rechecked once with MD5 and rewritten with SHA-256 if the file is unchanged, so switching algorithm never re-copies data.
