@@ -29,20 +29,26 @@ example `SSH support needs the 'ssh' extra: pip install oeleo[ssh]`.
 ## Command line
 
 Installing oeleo adds an `oeleo` command. It reads settings from environment
-variables or a `.env` file, like scripts do (see [Configuration](configuration.md)):
+variables, a `.env` file or an `oeleo.toml` file (see [Configuration](configuration.md)):
 
 ```bash
 oeleo version
 oeleo run                         # one transfer pass, local -> local
 oeleo run --target ssh            # local -> SSH server (needs oeleo[ssh])
-oeleo run --dry-run --env-file my.env
+oeleo --env-file my.env run --dry-run   # only list what would be copied
 oeleo dump-db --format csv --output filelist.csv
 ```
 
-`oeleo run` returns 0 when the run finished without failed files, 3 when another
-run is using the same database, 4 when the destination cannot be reached and 5
-when one or more files could not be copied; see
-[Exit codes](usage.md#exit-codes).
+`oeleo run` returns 0 when the run finished without failed files, and otherwise:
+
+- 1: unexpected error, for example a missing setting
+- 2: wrong option, config file or `.env` file, or no login for the SSH server
+- 3: another run is using the same database
+- 4: the destination cannot be reached
+- 5: one or more files could not be copied
+
+See [Exit codes](usage.md#exit-codes) for what to do about each, and
+[Dry run](usage.md#dry-run-see-what-would-be-copied) for `--dry-run`.
 
 ## Instrument PCs (offline Windows installer)
 

@@ -16,6 +16,7 @@ its checksum changes. The destination is not used as the source of truth.
   file so a destination file is never left half-written, and can keep a
   tamper-evident transfer log (see [Transfers](transfers.md)).
 - Runs once (`oeleo run`), on a schedule, or when files change.
+- Lists what it would copy, without copying, in a [dry run](usage.md#dry-run-see-what-would-be-copied).
 
 ## Three ways to use it
 

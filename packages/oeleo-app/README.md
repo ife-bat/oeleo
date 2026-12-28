@@ -9,8 +9,12 @@ It lives in its own package so that `pip install oeleo` stays lightweight for sc
   and the last lines of `oeleo.log`. Refreshes every 10 seconds.
 - **Settings:** edits the `oeleo.toml` config file (see `docs/configuration.md`).
   Fields follow the chosen destination type (local, SSH, SharePoint). Passwords and
-  client secrets are not edited here; keep them in the environment or a `.env` file.
-- **Run now:** starts one `oeleo run` as a separate process.
+  client secrets are not edited here; keep them in the environment or in `secrets.env`
+  next to `oeleo.toml`.
+- **Run now:** starts one `oeleo run` as a separate process, and shows the exit code
+  and message if it fails (see `docs/usage.md`). On an installed PC it starts the
+  scheduled task instead; the result is then in the task's *Last Run Result* and in
+  `oeleo.log`.
 - **Edit as administrator** (Windows): opens a settings file that only
   administrators may change (as set up by the installer) in Notepad after a UAC
   prompt. The page itself refuses to run elevated.

@@ -56,9 +56,9 @@ Start the task with **Run now** on the status page, then look at the task's
 | --- | --- |
 | `0x0` | The run finished and no file failed. |
 | `0x1` | Unexpected error, for example a setting missing from `oeleo.toml`. Run by hand (below) to see it. |
-| `0x2` | `oeleo.toml` is missing or not valid. |
+| `0x2` | `oeleo.toml` is missing or not valid, or there is no password or key file for the SSH server. |
 | `0x3` | Another run was using the database; nothing was copied this time. |
-| `0x4` | The destination cannot be reached. The reason is in `data\logs\oeleo.log`. |
+| `0x4` | The destination cannot be reached, or its folder is missing and oeleo did not create it. The message is in `data\logs\oeleo.log`. |
 | `0x5` | The run finished, but one or more files failed. They are in `data\logs\oeleo.log` and are tried again next run. |
 
 To see the message on screen, run oeleo by hand in a command prompt opened with
@@ -67,10 +67,13 @@ To see the message on screen, run oeleo by hand in a command prompt opened with
 ```bat
 cd /d "C:\Program Files\oeleo"
 oeleo.cmd --config config\oeleo.toml config show
+oeleo.cmd --config config\oeleo.toml run --dry-run
 oeleo.cmd --config config\oeleo.toml run
 ```
 
-`config show` lists the settings in effect, with passwords masked. Without
+`config show` lists the settings in effect, with passwords masked.
+`run --dry-run` connects to the destination and lists the files that would be
+copied, without copying them. Without
 `--config`, oeleo finds the same settings and `secrets.env` through
 `OELEO_CONFIG`, unless the current folder has a `.env` file: then it reads that
 instead of `secrets.env`. This runs as you, not as SYSTEM, so a share that opens
@@ -86,7 +89,7 @@ them could make SYSTEM copy any file anywhere, so:
   The install folder is fixed for the same reason (also with `/DIR=`).
 - Passwords and client secrets go in `config\secrets.env`, which only SYSTEM
   and administrators can read. `oeleo` loads `secrets.env` from the
-  same folder as its settings file. The status page and "Run now" run with the user's
+  same folder as its settings file, and never together with a `.env`. The status page and "Run now" run with the user's
   rights and therefore without these secrets.
 - The status page runs with the user's own rights and refuses to start with
   "Run as administrator". A web page served by an elevated process could be
@@ -116,6 +119,10 @@ Checked in CI where possible (see "Testing" below); the rest are known risks.
   Python, and AppLocker or WDAC policies may block it entirely. Fix: sign the
   installer with the institute's code-signing certificate, or ask IT to allow
   `C:\Program Files\oeleo\python\python.exe`.
+- *Slow first start on a PC without internet.* Microsoft Defender tries to check
+  each new program file online and waits for an answer. In the Azure lab the
+  first SSH run after an install took over 8 minutes, and the next one 2
+  seconds. It happens once per install; wait for it.
 - *No admin rights.* The installer needs an administrator (UAC prompt). There
   is no per-user install, on purpose (the task runs as SYSTEM).
 - *Old Windows.* Needs Windows 10 or newer, 64-bit. The bundled Python 3.12

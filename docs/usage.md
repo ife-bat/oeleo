@@ -20,6 +20,23 @@ Only one run (or check) at a time can use a database: a run holds an operating-s
 
 The lock goes away with the process, also after a crash. The `.lock` file itself stays on disk; that is normal, and you do not need to delete it. Dry runs and in-memory databases take no lock.
 
+## Dry run: see what would be copied
+
+`oeleo run --dry-run` (or `dry_run=True` in a worker factory) compares the files with the database in the same way as a real run, and copies nothing:
+
+```text
+$ oeleo run --dry-run
+Would copy a.res -> out/new/a.res
+Would copy b.res -> out/new/b.res
+```
+
+It does connect to the destination, so it also shows whether the login works. It writes nothing there, and does not change the database or the transfer log (see [Database](database.md#dry-runs)). Only `oeleo.log` gets new lines.
+
+A dry run uses the same [exit codes](#exit-codes) as a real run, except 3, because it takes no lock. If the destination folder does not exist yet, a dry run does not create it: it stops with code 4 and lists no files.
+
+!!! warning "Older versions copy the files"
+    Before 24 December 2026 (0.7.0, which is on PyPI, 0.8.0 and early builds of 0.9.0), a dry run could really copy files. Do not use it there.
+
 ## Exit codes
 
 `oeleo run` returns one of these codes, for use in scripts and in the Windows Task Scheduler (*Last Run Result*, where 3 is shown as `0x3`):
@@ -28,9 +45,9 @@ The lock goes away with the process, also after a crash. The `.lock` file itself
 |-----:|:--------|:-----------|
 | 0 | The run finished and no file failed. | Nothing. |
 | 1 | Unexpected error, with a Python traceback. A missing setting ends up here, for example `KeyError: 'OELEO_BASE_DIR_TO'`. | Read the last line of the traceback. |
-| 2 | Wrong command-line option, unknown target, no password or key file for the SSH server, or a config or `.env` file that is missing or not valid. | Read the message. |
+| 2 | Wrong command-line option, unknown target, no password or key file for the SSH server, a config file that is missing or not valid, or an `--env-file` that does not exist. | Read the message. |
 | 3 | Busy: another run is using the same database. Nothing was copied. | Usually nothing; the other run copies the files. |
-| 4 | The destination cannot be reached: server or VPN down, login refused, or the destination folder does not exist and oeleo did not create it (see [Configuration](configuration.md#core-transfer-settings)). | Read the message, which gives the reason. The next run tries again. |
+| 4 | The destination cannot be reached: server or VPN down, login refused, or the destination folder does not exist and oeleo did not create it (see [Configuration](configuration.md#core-transfer-settings)). | Read the message. The next run tries again. |
 | 5 | The run finished, but one or more files could not be read, copied or verified. The other files were copied. | Look in `oeleo.log` for the files and the reasons. The next run tries them again. |
 
 With code 4, `oeleo run` prints one line, for example:
@@ -39,7 +56,15 @@ With code 4, `oeleo run` prints one line, for example:
 oeleo: cannot reach the destination: could not log in to \\server\raw as oeleo: The user name or password is incorrect. (Windows error 1326)
 ```
 
-The same reason is written to `oeleo.log`. The messages for code 3 and for a missing SSH login (code 2) are logged there too.
+The same message is written to `oeleo.log`. For an SSH server the message is only `Lost connection to remote destination: <folder>`, both when the server does not answer and when it refuses the login, so check both.
+
+With code 2 because of a missing SSH login, the message names the settings to fill in and the file that was read, which shows if a stray `.env` was used instead of `secrets.env`:
+
+```text
+oeleo: no login for the SSH server: set OELEO_PASSWORD, or OELEO_KEY_FILENAME for a key file (.env or secrets.env read: C:\work\.env)
+```
+
+This message and the one for code 3 are also written to `oeleo.log`.
 
 With code 5, it prints how many files failed:
 
@@ -50,7 +75,7 @@ oeleo: 1 of 12 files could not be copied; see oeleo.log. They are tried again on
 !!! note "Files that are waiting do not count as failed"
     A file that changed less than `OELEO_MIN_FILE_AGE` seconds ago is left for a later run, and the exit code is still 0.
 
-In a script, codes 3 and 4 are the exceptions `OeleoBusy` and `OeleoConnectionError`, and the files behind code 5 are the list that `Worker.run()` returns:
+In a script, codes 3 and 4 are the exceptions `OeleoBusy` and `OeleoConnectionError`. A missing SSH login is `OeleoMissingLogin` (a `ValueError`), raised by `ssh_worker()` itself. The files behind code 5 are the list that `Worker.run()` returns:
 
 ```python
 from oeleo.errors import OeleoBusy, OeleoConnectionError
