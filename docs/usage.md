@@ -65,6 +65,7 @@ The same message is written to `oeleo.log`. For an SSH server it says which step
 | `refused the connection` | That the SSH service runs on the server, and the port number. |
 | `did not answer as an SSH server` | The port number. The server can also be overloaded or block this PC. |
 | `the server refused the user name or password` (or `the key`) | `OELEO_USERNAME`, and `OELEO_PASSWORD` or the key. The server does not say which of the two is wrong. |
+| `closed the connection during login` | The server log. The server may be overloaded, block this PC, or have ended the login after too many attempts. |
 | `does not accept password login` | Use a key file (`OELEO_KEY_FILENAME`) instead. |
 | `cannot read the key file`, `is protected by a passphrase` or `is not a private key` | The file in `OELEO_KEY_FILENAME`. |
 | `Lost connection` | Nothing at first: the login worked, but the connection broke afterwards. |

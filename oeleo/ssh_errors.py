@@ -23,6 +23,7 @@ def explain_connect_error(
     username: str,
     key_filename: str | None = None,
     reached_login: bool = False,
+    still_connected: bool = False,
 ) -> str:
     """Say why connecting or logging in to an SSH server failed.
 
@@ -33,11 +34,13 @@ def explain_connect_error(
         key_filename: the private key file; None when a password was used.
         reached_login: True if the server had already identified itself, so
             that only the login was left.
+        still_connected: True if the server kept the connection open.
     """
     from paramiko.ssh_exception import (
         AuthenticationException,
         BadAuthenticationType,
         NoValidConnectionsError,
+        PasswordRequiredException,
         SSHException,
     )
 
@@ -56,7 +59,7 @@ def explain_connect_error(
         return _explain_no_connection(server, [error])
 
     login = f"could not log in to {server} as {username}"
-    if key_filename and (problem := key_file_problem(key_filename)):
+    if key_filename and reached_login and (problem := key_file_problem(key_filename)):
         return f"{login}: {problem}"
     if isinstance(error, BadAuthenticationType):
         method = "key" if key_filename else "password"
@@ -64,14 +67,18 @@ def explain_connect_error(
         return (
             f"{login}: the server does not accept {method} login (it allows: {allowed})"
         )
-    # A refused RSA or ECDSA key is not reported as an AuthenticationException:
-    # paramiko then tries to read the file as other key types, and raises the
-    # error from the last attempt.
+    if reached_login and not still_connected:
+        return f"{login}: the server closed the connection during login"
+    # A refused key often gives another error: paramiko goes on to read the file
+    # as other key types and to try the user's own keys, and raises the last
+    # error. The key file can be read (checked above), so the server refused it.
     refused_key = (
         key_filename
         and reached_login
-        and isinstance(error, SSHException)
-        and not isinstance(error, AuthenticationException)
+        and (
+            not isinstance(error, AuthenticationException)
+            or isinstance(error, PasswordRequiredException)
+        )
     )
     if refused_key or str(error) == "Authentication failed.":
         secret = f"the key {key_filename}" if key_filename else "password"

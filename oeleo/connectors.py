@@ -376,6 +376,7 @@ class SSHConnector(Connector):
                     ),
                     # The key exchange comes just before the login.
                     reached_login=bool(transport and transport.initial_kex_done),
+                    still_connected=bool(transport and transport.is_active()),
                 )
             ) from e
 

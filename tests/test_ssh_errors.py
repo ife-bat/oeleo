@@ -24,6 +24,9 @@ class PasswordOnlyServer(paramiko.ServerInterface):
 
     allowed = "password,publickey"
 
+    def __init__(self, transport):
+        pass
+
     def get_allowed_auths(self, username):
         return self.allowed
 
@@ -46,6 +49,17 @@ class PasswordOnlyServer(paramiko.ServerInterface):
 
 class KeyOnlyServer(PasswordOnlyServer):
     allowed = "publickey"
+
+
+class HangUpAtLoginServer(PasswordOnlyServer):
+    """Closes the connection when a key is offered, without refusing the key."""
+
+    def __init__(self, transport):
+        self.transport = transport
+
+    def check_auth_publickey(self, username, key):
+        self.transport.close()
+        return paramiko.AUTH_FAILED
 
 
 @pytest.fixture
@@ -82,7 +96,7 @@ def ssh_server(listen):
         def handle(connection):
             transport = paramiko.Transport(connection)
             transport.add_server_key(host_key)
-            transport.start_server(event=threading.Event(), server=interface())
+            transport.start_server(event=threading.Event(), server=interface(transport))
 
         return listen(handle)
 
@@ -150,6 +164,22 @@ def test_refused_key(ssh_server, ssh_env, tmp_path, make_key):
     assert message.endswith(f"refused the user name or the key {path}")
 
 
+def test_refused_key_with_an_encrypted_default_key(ssh_server, ssh_env, tmp_path):
+    # paramiko tries the user's own keys too, and raises the error from the last.
+    default = tmp_path / ".ssh" / "id_rsa"
+    default.parent.mkdir()
+    paramiko.RSAKey.generate(2048).write_private_key_file(str(default), "phrase")
+    path = tmp_path / "my_key"
+    _use_key(ssh_env, path, paramiko.ECDSAKey.generate())
+    assert _error(ssh_server()).endswith(f"refused the user name or the key {path}")
+
+
+def test_connection_closed_during_login(ssh_server, ssh_env, tmp_path):
+    _use_key(ssh_env, tmp_path / "my_key", paramiko.RSAKey.generate(2048))
+    message = _error(ssh_server(HangUpAtLoginServer))
+    assert message.endswith("the server closed the connection during login")
+
+
 def test_missing_key_file(ssh_server, ssh_env, tmp_path):
     _use_key(ssh_env, tmp_path / "no_key")
     message = _error(ssh_server())
@@ -177,12 +207,15 @@ def test_nothing_listens_on_the_port():
     assert "log in" not in message
 
 
-def test_server_that_is_not_ssh(listen):
+@pytest.mark.parametrize("use_password", [True, False])
+def test_server_that_is_not_ssh(listen, ssh_env, tmp_path, use_password):
+    _use_key(ssh_env, tmp_path / "no_key")  # must not hide the wrong port
+
     def answer(connection):
         connection.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
         connection.close()
 
-    message = _error(listen(answer), use_password=True)
+    message = _error(listen(answer), use_password=use_password)
     assert "did not answer as an SSH server" in message
 
 
