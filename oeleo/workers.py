@@ -25,7 +25,7 @@ from oeleo.locking import RunLock, lock_path_for
 from oeleo.models import DbHandler, FileList, SimpleDbHandler
 from oeleo.reporters import Reporter, ReporterBase
 from oeleo.transferlog import TransferLog
-from oeleo.utils import calculate_checksum, resolve_setting, to_bool
+from oeleo.utils import calculate_checksum, require_settings, resolve_setting, to_bool
 
 T = TypeVar("T")
 
@@ -36,10 +36,7 @@ def resolve_reconnect(reconnect: bool | None = None) -> bool:
     """Resolve per-file reconnect: explicit kwarg, else OELEO_RECONNECT, else False."""
     if reconnect is not None:
         return reconnect
-    raw = os.environ.get("OELEO_RECONNECT")
-    if raw is None or raw == "":
-        return False
-    return to_bool(raw)
+    return resolve_setting(None, "OELEO_RECONNECT", False, to_bool)
 
 
 class WorkerBase(Protocol):
@@ -782,11 +779,12 @@ def simple_worker(
         >>> my_oeleo.filter_local()  # or my_oeleo.add_local(["file1.csv", "file2.csv"])
         >>> my_oeleo.run()
     """
-    db_name = db_name or os.environ["OELEO_DB_NAME"]
-    base_directory_from = base_directory_from or os.environ["OELEO_BASE_DIR_FROM"]
-    base_directory_to = base_directory_to or os.environ["OELEO_BASE_DIR_TO"]
-    if extension is None:
-        extension = os.environ["OELEO_FILTER_EXTENSION"]
+    db_name, base_directory_from, base_directory_to, extension = require_settings(
+        OELEO_DB_NAME=db_name,
+        OELEO_BASE_DIR_FROM=base_directory_from,
+        OELEO_BASE_DIR_TO=base_directory_to,
+        OELEO_FILTER_EXTENSION=extension,
+    )
 
     bookkeeper = SimpleDbHandler(db_name)
 
@@ -878,10 +876,16 @@ def ssh_worker(
         worker with SSHConnector attached to it.
     """
 
-    db_name = db_name or os.environ["OELEO_DB_NAME"]
-    base_directory_from = base_directory_from or os.environ["OELEO_BASE_DIR_FROM"]
-    base_directory_to = base_directory_to or os.environ["OELEO_BASE_DIR_TO"]
-    extension = extension or os.environ["OELEO_FILTER_EXTENSION"]
+    # SSHConnector reads the user name and host itself; they are listed here too, so
+    # one message names everything that is missing.
+    db_name, base_directory_from, base_directory_to, extension, _, _ = require_settings(
+        OELEO_DB_NAME=db_name,
+        OELEO_BASE_DIR_FROM=base_directory_from,
+        OELEO_BASE_DIR_TO=base_directory_to,
+        OELEO_FILTER_EXTENSION=extension or None,
+        OELEO_USERNAME=None,
+        OELEO_EXTERNAL_HOST=None,
+    )
 
     local_connector = LocalConnector(
         directory=base_directory_from,
@@ -961,13 +965,16 @@ def sharepoint_worker(
     Returns:
         worker with SharePoint attached to it.
     """
-    db_name = db_name or os.environ["OELEO_DB_NAME"]
-
-    base_directory_from = base_directory_from or os.environ["OELEO_BASE_DIR_FROM"]
-    doc_library_to = doc_library_to or os.environ["OELEO_SHAREPOINT_DOC_LIBRARY"]
-    url = url or os.getenv("OELEO_SHAREPOINT_URL")
-    sitename = sitename or os.getenv("OELEO_SHAREPOINT_SITENAME")
-    extension = extension or os.environ["OELEO_FILTER_EXTENSION"]
+    db_name, base_directory_from, url, sitename, doc_library_to, extension = (
+        require_settings(
+            OELEO_DB_NAME=db_name,
+            OELEO_BASE_DIR_FROM=base_directory_from,
+            OELEO_SHAREPOINT_URL=url,
+            OELEO_SHAREPOINT_SITENAME=sitename,
+            OELEO_SHAREPOINT_DOC_LIBRARY=doc_library_to,
+            OELEO_FILTER_EXTENSION=extension or None,
+        )
+    )
 
     local_connector = LocalConnector(
         directory=base_directory_from, include_subdirs=include_subdirs

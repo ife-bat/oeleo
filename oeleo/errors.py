@@ -23,3 +23,7 @@ class OeleoShutdown(Exception):
 
 class OeleoBusy(Exception):
     """Raised when another oeleo run is already using the same database."""
+
+
+class OeleoSettingsError(ValueError):
+    """Raised when a required setting is missing, or a setting has an invalid value."""

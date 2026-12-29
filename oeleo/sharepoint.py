@@ -36,8 +36,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
-from oeleo.errors import OeleoConnectionError, OeleoTransferError
-from oeleo.utils import resolve_hash_algorithm
+from oeleo.errors import OeleoConnectionError, OeleoSettingsError, OeleoTransferError
+from oeleo.utils import require_settings, resolve_hash_algorithm
 
 log = logging.getLogger("oeleo")
 
@@ -174,12 +174,14 @@ class SharePointConnector:
         session=None,
         auth=None,
     ):
-        self.url = url or os.environ["OELEO_SHAREPOINT_URL"]
-        self.site_name = host or os.environ["OELEO_SHAREPOINT_SITENAME"]
-        library_path = directory or os.environ["OELEO_SHAREPOINT_DOC_LIBRARY"]
+        self.url, self.site_name, library_path = require_settings(
+            OELEO_SHAREPOINT_URL=url,
+            OELEO_SHAREPOINT_SITENAME=host,
+            OELEO_SHAREPOINT_DOC_LIBRARY=directory,
+        )
         parts = [p for p in str(library_path).replace("\\", "/").split("/") if p]
         if not parts:
-            raise ValueError(
+            raise OeleoSettingsError(
                 "OELEO_SHAREPOINT_DOC_LIBRARY must name a document library"
             )
         self.library = parts[0]

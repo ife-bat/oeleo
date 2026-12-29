@@ -18,7 +18,7 @@ from oeleo.errors import (
 )
 from oeleo.filters import additional_filtering, base_filter
 from oeleo.movers import atomic_copy
-from oeleo.utils import calculate_checksum, resolve_hash_algorithm
+from oeleo.utils import calculate_checksum, require_settings, resolve_hash_algorithm
 
 CONNECTION_RETRIES = 3
 
@@ -115,7 +115,7 @@ class LocalConnector(Connector):
         if directory is not None:
             self.directory = directory
         else:
-            self.directory = os.environ["OELEO_BASE_DIR_FROM"]
+            [self.directory] = require_settings(OELEO_BASE_DIR_FROM=None)
             log.debug(
                 f"No directory passed to LocalConnector, defaulting to OELEO_BASE_DIR_FROM: {self.directory}"
             )
@@ -256,13 +256,14 @@ class SSHConnector(Connector):
         else:
             self.session_password = None
 
-        self.username = username or os.environ["OELEO_USERNAME"]
-        self.host = host or os.environ["OELEO_EXTERNAL_HOST"]
+        self.username, self.host = require_settings(
+            OELEO_USERNAME=username, OELEO_EXTERNAL_HOST=host
+        )
 
         if directory is not None:
             self.directory = directory
         else:
-            self.directory = os.environ["OELEO_BASE_DIR_TO"]
+            [self.directory] = require_settings(OELEO_BASE_DIR_TO=None)
             log.debug(
                 f"No directory passed to SSHConnector, defaulting to OELEO_BASE_DIR_TO: {self.directory}"
             )

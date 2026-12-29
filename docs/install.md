@@ -41,8 +41,8 @@ oeleo dump-db --format csv --output filelist.csv
 
 `oeleo run` returns 0 when the run finished without failed files, and otherwise:
 
-- 1: unexpected error, for example a missing setting
-- 2: wrong option, config file or `.env` file, or no login for the SSH server
+- 1: unexpected error
+- 2: missing or invalid setting, wrong option, config file or `.env` file, or no login for the SSH server
 - 3: another run is using the same database
 - 4: the destination cannot be reached
 - 5: one or more files could not be copied
