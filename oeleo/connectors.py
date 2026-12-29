@@ -18,6 +18,7 @@ from oeleo.errors import (
 )
 from oeleo.filters import additional_filtering, base_filter
 from oeleo.movers import atomic_copy
+from oeleo.ssh_errors import describe, explain_connect_error
 from oeleo.utils import calculate_checksum, require_settings, resolve_hash_algorithm
 
 CONNECTION_RETRIES = 3
@@ -344,14 +345,47 @@ class SSHConnector(Connector):
             self.connect()
         except Exception as e:
             log.debug(f"Got an exception during connecting: {e}")
-            raise OeleoConnectionError("Could not connect") from e
+            raise OeleoConnectionError(f"Could not connect: {describe(e)}") from e
+
+    def _open(self) -> None:
+        """Connect and log in, unless that is done already.
+
+        Fabric would do this at the first command. Doing it as a separate step
+        shows whether the connection failed, or was lost later on.
+
+        Raises:
+            OeleoConnectionError: with the reason, e.g. a refused password.
+        """
+        try:
+            if self.c is None:
+                self.connect()
+            self.c.open()
+        except Exception as e:
+            log.debug(f"Could not open the SSH connection: {describe(e)}")
+            client = getattr(self.c, "client", None)
+            transport = client.get_transport() if client else None
+            raise OeleoConnectionError(
+                explain_connect_error(
+                    e,
+                    host=self.host,
+                    username=self.username,
+                    key_filename=(
+                        None
+                        if self.use_password
+                        else os.environ.get("OELEO_KEY_FILENAME")
+                    ),
+                    # The key exchange comes just before the login.
+                    reached_login=bool(transport and transport.initial_kex_done),
+                )
+            ) from e
+
+    def _lost_connection(self, error: Exception) -> OeleoConnectionError:
+        return OeleoConnectionError(
+            f"Lost connection to SSH server {self.host} ({describe(error)})"
+        )
 
     def ensure_connection(self) -> None:
-        if self.c is None:
-            try:
-                self.connect()
-            except Exception as e:
-                raise OeleoConnectionError("Could not connect") from e
+        self._open()
         try:
             if not self._remote_dir_exists(self.directory):
                 raise OeleoMissingFolder(
@@ -360,9 +394,7 @@ class SSHConnector(Connector):
         except OeleoConnectionError:
             raise
         except Exception as e:
-            raise OeleoConnectionError(
-                f"Lost connection to remote destination: {self.directory}"
-            ) from e
+            raise self._lost_connection(e) from e
 
     def _remote_dir_exists(self, remote_dir: PurePath) -> bool:
         remote_q = self._remote_shell_token(remote_dir)
@@ -373,6 +405,7 @@ class SSHConnector(Connector):
         return self.c.run(cmd, hide=True, in_stream=False, warn=True).ok
 
     def create_directory(self) -> None:
+        self._open()
         try:
             # Checked first, because mkdir on a Windows server creates parents too.
             if not self._remote_dir_exists(self.directory.parent):
@@ -382,9 +415,7 @@ class SSHConnector(Connector):
         except OeleoConnectionError:
             raise
         except Exception as e:
-            raise OeleoConnectionError(
-                f"Lost connection to remote destination: {self.directory}"
-            ) from e
+            raise self._lost_connection(e) from e
         if not result.ok:
             reason = " ".join((result.stderr or "no reason given").split())
             raise OeleoConnectionError(
@@ -448,9 +479,7 @@ class SSHConnector(Connector):
         return file_list
 
     def _list_content(self, glob_pattern="*", max_depth=1, hide=False):
-        if self.c is None:  # make this as a decorator ("@connected")
-            log.debug("Connecting ...")
-            self.connect()
+        self._open()
 
         directory_q = self._remote_shell_token(self.directory)
         pattern_q = self._remote_shell_token(glob_pattern)
@@ -467,7 +496,7 @@ class SSHConnector(Connector):
         except Exception as e:
             log.debug(f"Encountered an exception from fabric: {e}")
             raise OeleoConnectionError(
-                f"Failed to list remote content: {self.directory}"
+                f"Failed to list remote content: {self.directory} ({describe(e)})"
             ) from e
 
         if not result.ok:

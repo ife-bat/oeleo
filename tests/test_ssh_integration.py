@@ -301,3 +301,14 @@ def test_ssh_create_directory(ssh_remote_dir):
             connector.create_directory()
     finally:
         connector.close()
+
+
+@pytest.mark.ssh
+def test_ssh_wrong_password_is_named_as_the_reason(ssh_remote_dir, monkeypatch):
+    monkeypatch.setenv("OELEO_PASSWORD", "not-the-password")
+    connector = SSHConnector(directory=ssh_remote_dir, use_password=True)
+    try:
+        with pytest.raises(OeleoConnectionError, match="refused the user name or"):
+            connector.ensure_connection()
+    finally:
+        connector.close()

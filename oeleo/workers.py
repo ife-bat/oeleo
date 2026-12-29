@@ -390,7 +390,7 @@ class Worker(WorkerBase):
                     raise
                 self._create_external_directory()
         except OeleoConnectionError as e:
-            msg = f"Destination connection lost; aborting run ({e})"
+            msg = f"Destination not available; aborting run ({e})"
             self.reporter.report(msg)
             self.reporter.notify(msg, title="error")
             self._set_state("connection-lost")
