@@ -7,12 +7,12 @@
 ## Stack / runtime
 
 - **Language:** Python (`requires-python = ">=3.11,<3.13"` in `pyproject.toml`; develop with **3.11+**; CI uses **3.12**).
-- **Package manager:** **`uv`** (`uv.lock` present). Prefer `uv run` / `uv sync` — do **not** assume Poetry for day-to-day work (`noxfile.py` still mentions Poetry; treat that as legacy).
+- **Package manager:** **`uv`** (`uv.lock` present). Prefer `uv run` / `uv sync` — do **not** assume Poetry for day-to-day work.
 - **Build backend:** hatchling.
 - **Core deps:** peewee, python-dotenv, rich, Fabric, msal, requests; optional `watchdog` (`[watch]`) and `pystray` + `watchdog` (`[all]`).
 - **App packaging:** PyInstaller (`oeleo_runner.spec`, `examples/legacy_tray_app/oa.pyw`, legacy), `auto-py-to-exe` as a dev helper.
 - **External services:** SSH servers (Fabric/paramiko); Microsoft SharePoint (Microsoft Graph + MSAL, `oeleo/sharepoint.py`); optional local `rsync`/`robocopy` (`oeleo/tools.py`); local Docker OpenSSH for integration tests.
-- **Quality tools (dev):** pytest, pytest-cov, ruff (lint + format, replaces black/isort), mypy; all run in CI (`lint` job in `.github/workflows/tests.yml`). nox (legacy pack session).
+- **Quality tools (dev):** pytest, pytest-cov, ruff (lint + format, replaces black/isort), mypy; all run in CI (`lint` job in `.github/workflows/tests.yml`). nox (`core`: lightweight check, `pack`: offline Windows wheels).
 
 ## How to run / test
 

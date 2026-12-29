@@ -88,9 +88,9 @@ uv run pytest -m ssh
 
 ### rsync and key-based tests (v0.8)
 
-Two SSH tests need key-based login and rsync on the server (the
-linuxserver image has no rsync, so they skip there). Use the image in
-`tests/docker/ssh-rsync.Dockerfile`:
+Two SSH tests need key-based login, and one of them also needs rsync on the
+server. They skip with the setup above. To run them all, as CI does, use the
+image in `tests/docker/ssh-rsync.Dockerfile`:
 
 ```bash
 docker build -t oeleo-ssh-rsync -f tests/docker/ssh-rsync.Dockerfile tests/docker
@@ -98,6 +98,7 @@ docker run -d --name oeleo-ssh -p 2222:2222 oeleo-ssh-rsync
 ssh-keygen -t ed25519 -N "" -f /tmp/oeleo_key
 docker exec oeleo-ssh bash -c "echo '$(cat /tmp/oeleo_key.pub)' > /home/oeleo/.ssh/authorized_keys \
   && chown oeleo /home/oeleo/.ssh/authorized_keys && chmod 600 /home/oeleo/.ssh/authorized_keys"
+ssh-keyscan -p 2222 localhost >> ~/.ssh/known_hosts  # rsync needs a known host key
 export OELEO_SSH_TESTS=1 OELEO_USERNAME=oeleo OELEO_EXTERNAL_HOST=localhost:2222 \
        OELEO_PASSWORD=oeleo OELEO_KEY_FILENAME=/tmp/oeleo_key
 uv run pytest -m ssh

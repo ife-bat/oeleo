@@ -40,14 +40,7 @@ Still open / related:
 
 ## Legacy packing (TOOL-01)
 
-`noxfile.py` `pack` session shells out to **Poetry** (`poetry version`, `poetry export`) and downloads wheels for offline install. The project build backend is hatchling/uv — this session is likely stale.
-
-**Options:**
-
-- Rewrite pack around `uv export` / `uv build`, or
-- Delete/archive with a note in `00-tools` if unused.
-
-Do not run `nox -s pack` expecting it to match current packaging without verification.
+**Done (#48):** `nox -s pack` now uses `uv build` / `uv export` and collects 64-bit Windows wheels for Python 3.12. See `docs/development.md`.
 
 ## Ops artifacts in repo
 
@@ -70,4 +63,3 @@ Do not run `nox -s pack` expecting it to match current packaging without verific
 - **DEP-03 done (#13):** grouped `.github/dependabot.yml` for uv/pip.
 - **SharePlum** / older Office365 cookie auth may constrain SharePoint longevity (also pulls `lxml`) — product decision in [#45](https://github.com/ife-bat/oeleo/issues/45).
 - **Fabric** → paramiko 5.0.0 / cryptography 49.0.0; paramiko SHA-1 advisory may remain open until upstream fix.
-- Legacy `noxfile.py` `pack` session still references Poetry ([#48](https://github.com/ife-bat/oeleo/issues/48) TOOL-01) — not a Dependabot scan target without a committed lockfile.
