@@ -31,6 +31,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path, PureWindowsPath
 
+from oeleo.errors import OeleoSettingsError
+
 log = logging.getLogger("oeleo")
 
 COPY_TOOLS = ("auto", "builtin", "rsync", "robocopy")
@@ -48,8 +50,8 @@ def resolve_copy_tool(value: str | None = None) -> str:
     """Return the copy-tool setting: argument, then OELEO_COPY_TOOL, then 'auto'."""
     value = (value or os.environ.get("OELEO_COPY_TOOL") or "auto").lower()
     if value not in COPY_TOOLS:
-        raise ValueError(
-            f"unsupported copy tool {value!r}; expected one of {COPY_TOOLS}"
+        raise OeleoSettingsError(
+            f"unsupported copy tool {value!r} (OELEO_COPY_TOOL); expected one of {COPY_TOOLS}"
         )
     return value
 

@@ -44,8 +44,8 @@ A dry run uses the same [exit codes](#exit-codes) as a real run, except 3, becau
 | Code | Meaning | What to do |
 |-----:|:--------|:-----------|
 | 0 | The run finished and no file failed. | Nothing. |
-| 1 | Unexpected error, with a Python traceback. A missing setting ends up here, for example `KeyError: 'OELEO_BASE_DIR_TO'`. | Read the last line of the traceback. |
-| 2 | Wrong command-line option, unknown target, no password or key file for the SSH server, a config file that is missing or not valid, or an `--env-file` that does not exist. | Read the message. |
+| 1 | Unexpected error, with a Python traceback. | Read the last line of the traceback. |
+| 2 | A setting is missing or has an invalid value, wrong command-line option, unknown target, no password or key file for the SSH server, a config file that is missing or not valid, or an `--env-file` that does not exist. | Read the message. |
 | 3 | Busy: another run is using the same database. Nothing was copied. | Usually nothing; the other run copies the files. |
 | 4 | The destination cannot be reached: server or VPN down, login refused, or the destination folder does not exist and oeleo did not create it (see [Configuration](configuration.md#core-transfer-settings)). | Read the message. The next run tries again. |
 | 5 | The run finished, but one or more files could not be read, copied or verified. The other files were copied. | Look in `oeleo.log` for the files and the reasons. The next run tries them again. |
@@ -58,13 +58,21 @@ oeleo: cannot reach the destination: could not log in to \\server\raw as oeleo: 
 
 The same message is written to `oeleo.log`. For an SSH server the message is only `Lost connection to remote destination: <folder>`, both when the server does not answer and when it refuses the login, so check both.
 
+With code 2 because of missing settings, the message names all of them and the files that were read:
+
+```text
+oeleo: missing settings: OELEO_BASE_DIR_FROM, OELEO_BASE_DIR_TO (settings files read: C:\work\oeleo.toml)
+```
+
+In `oeleo.toml` the same settings are called `base_dir_from` and `base_dir_to` (see [Configuration](configuration.md)). An empty value counts as missing, except for `OELEO_FILTER_EXTENSION`, where empty means all files.
+
 With code 2 because of a missing SSH login, the message names the settings to fill in and the file that was read, which shows if a stray `.env` was used instead of `secrets.env`:
 
 ```text
 oeleo: no login for the SSH server: set OELEO_PASSWORD, or OELEO_KEY_FILENAME for a key file (.env or secrets.env read: C:\work\.env)
 ```
 
-This message and the one for code 3 are also written to `oeleo.log`.
+These messages and the one for code 3 are also written to `oeleo.log`.
 
 With code 5, it prints how many files failed:
 

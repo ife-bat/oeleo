@@ -45,6 +45,16 @@ def _make_worker(target: str, dry_run: bool) -> "Worker":
     return factories[target](dry_run=dry_run)
 
 
+def _settings_files(args: argparse.Namespace) -> str:
+    """The files that settings were read from, for error messages.
+
+    Naming them shows when a file in the current folder was used instead of the
+    installed one.
+    """
+    files = [str(f) for f in (args.config_used, args.env_file_used) if f]
+    return f"settings files read: {', '.join(files) or 'none'}"
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Run one transfer pass: find new or changed files and copy them."""
     from oeleo.utils import start_logger
@@ -58,7 +68,12 @@ def cmd_run(args: argparse.Namespace) -> int:
             f"oeleo: OELEO_TARGET must be one of {', '.join(TARGETS)}", file=sys.stderr
         )
         return 2
-    from oeleo.errors import OeleoBusy, OeleoConnectionError, OeleoMissingLogin
+    from oeleo.errors import (
+        OeleoBusy,
+        OeleoConnectionError,
+        OeleoMissingLogin,
+        OeleoSettingsError,
+    )
 
     try:
         worker = _make_worker(target, args.dry_run)
@@ -70,6 +85,11 @@ def cmd_run(args: argparse.Namespace) -> int:
             f"for a key file (.env or secrets.env read: {args.env_file_used or 'none'})"
         )
         # Logged as info, because a warning would also show up on screen.
+        log.info(f"{message} (exit code 2)")
+        print(f"oeleo: {message}", file=sys.stderr)
+        return 2
+    except OeleoSettingsError as e:
+        message = f"{e} ({_settings_files(args)})"
         log.info(f"{message} (exit code 2)")
         print(f"oeleo: {message}", file=sys.stderr)
         return 2
@@ -106,13 +126,20 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_dump_db(args: argparse.Namespace) -> int:
     """Print or export the bookkeeping database."""
-    from oeleo.utils import dump_db
+    from oeleo.errors import OeleoSettingsError
+    from oeleo.utils import dump_db, require_settings
+
+    try:
+        [db_name] = require_settings(OELEO_DB_NAME=args.db)
+    except OeleoSettingsError as e:
+        print(f"oeleo: {e} ({_settings_files(args)})", file=sys.stderr)
+        return 2
 
     if args.format == "human":
         # The human format is written through the "oeleo" logger.
         logging.basicConfig(level=logging.INFO, format="%(message)s")
     text = dump_db(
-        db_name=args.db,
+        db_name=db_name,
         code=args.code,
         verbose=args.verbose,
         output_format=args.format,

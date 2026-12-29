@@ -7,6 +7,7 @@ import os
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from oeleo.errors import OeleoSettingsError
 from oeleo.models import SimpleDbHandler
 
 STDOUT_LOG_MESSAGE_FORMAT = "%(message)s"
@@ -51,8 +52,8 @@ def resolve_hash_algorithm(algorithm: str | None = None) -> str:
     )
     algorithm = algorithm.lower()
     if algorithm not in SUPPORTED_HASH_ALGORITHMS:
-        raise ValueError(
-            f"unsupported hash algorithm {algorithm!r}; "
+        raise OeleoSettingsError(
+            f"unsupported hash algorithm {algorithm!r} (OELEO_HASH_ALGORITHM); "
             f"expected one of {SUPPORTED_HASH_ALGORITHMS}"
         )
     return algorithm
@@ -71,13 +72,53 @@ def resolve_setting(value, env_name: str, default, cast=None):
     """Resolve a setting: explicit value, then environment variable, then default.
 
     ``cast`` converts the environment string (for example ``to_bool`` or ``float``).
+
+    Raises:
+        OeleoSettingsError: ``cast`` does not accept the environment string.
     """
     if value is not None:
         return value
     raw = os.environ.get(env_name)
     if raw is None or raw == "":
         return default
-    return cast(raw) if cast is not None else raw
+    if cast is None:
+        return raw
+    try:
+        return cast(raw)
+    except ValueError as e:
+        raise OeleoSettingsError(f"invalid value for {env_name}: {raw!r}") from e
+
+
+# Settings where an empty value means something: no extension copies all files.
+_MAY_BE_EMPTY = {"OELEO_FILTER_EXTENSION"}
+
+
+def require_settings(**given) -> list:
+    """Resolve settings that have no default: given value, then environment variable.
+
+    Args:
+        **given: environment variable name = the value passed by the caller, or
+            None to read the variable.
+
+    Returns:
+        The values, in the order of the arguments.
+
+    Raises:
+        OeleoSettingsError: names all the missing settings, not only the first.
+            An empty value counts as missing (except for the file extension),
+            because an empty folder name would mean the current folder.
+    """
+    values, missing = [], []
+    for name, value in given.items():
+        may_be_empty = name in _MAY_BE_EMPTY
+        if value is None or (value == "" and not may_be_empty):
+            value = os.environ.get(name)
+        if value is None or (value == "" and not may_be_empty):
+            missing.append(name)
+        values.append(value)
+    if missing:
+        raise OeleoSettingsError(f"missing settings: {', '.join(missing)}")
+    return values
 
 
 def get_log_path(logdir=None) -> Path:
@@ -182,9 +223,7 @@ def dump_db(
     >>> dump_db("oeleo-file-list.db", output_format="csv", output="filelist.csv")
     >>> print(dump_db("oeleo-file-list.db", output_format="json"))
     """
-    db_name = db_name or os.environ.get("OELEO_DB_NAME")
-    if db_name is None:
-        raise ValueError("db_name must be provided")
+    [db_name] = require_settings(OELEO_DB_NAME=db_name)
     bookkeeper = SimpleDbHandler(db_name)
     bookkeeper.initialize_db()
     return dump_bookkeeper(
