@@ -84,5 +84,8 @@ Scripts that use the classes directly:
 - `OELEO_PASSWORD` was required also for SSH login with a key file.
 - SSH paths with spaces or special characters.
 - Errors while listing or checking files over SSH were not reported as errors.
+- A failed SSH connection now says why, for example a wrong password or a server
+  that does not answer.
 - **Quit** in the tray menu did not stop a run in progress.
-- `Worker.close()` left the database open, so Windows could not move or delete it.
+- `Worker.close()` and `dump_db()` left the database open, so Windows could not move
+  or delete it.
