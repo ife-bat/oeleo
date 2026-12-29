@@ -46,9 +46,9 @@ Config is via **environment variables** / `.env` (see `.env_example` and README)
 
 ## Release & version bump
 
-- **Static version (uv):** `[project] version` lives in `pyproject.toml` (currently `0.8.0`).
+- **Static version (uv):** `[project] version` lives in `pyproject.toml`.
 - Bump with `uv version --bump <level>` before the release commit when closing a release-oriented issue.
-- Publish with `uv build` / `uv publish` (see README); keep PyPI tokens out of the repo.
+- Changelog: `HISTORY.md`. Publish by hand, see `docs/development.md`; keep PyPI tokens out of the repo.
 
 ## Entry points
 

@@ -4,20 +4,21 @@ Python package / app for transferring files from an instrument PC to a data serv
 
 `oeleo` is **one-eyed**: transfer state is tracked only on the local side (SQLite bookkeeping by checksum). Settings come from environment variables, a `.env` file or an `oeleo.toml` file.
 
-**Documentation:** https://oeleo.readthedocs.io (built from the [`docs/`](docs/) folder with Zensical). Preview locally with `uv sync --group docs` then `uv run zensical serve`.
+**Documentation:** https://oeleo.readthedocs.io (built from the [`docs/`](https://github.com/ife-bat/oeleo/tree/main/docs) folder with Zensical). Preview locally with `uv sync --group docs` then `uv run zensical serve`.
 
 ## Install
 
-From PyPI (end users):
+From PyPI (end users), with Python 3.11 or 3.12:
 
 ```bash
 pip install oeleo            # lightweight core: local / network-drive copies
 pip install "oeleo[ssh]"     # add SSH, or [sharepoint], [rich], [watch], [tray], [all]
 ```
 
-See [docs/install.md](docs/install.md) for the extras and the `oeleo` command.
+See [docs/install.md](https://github.com/ife-bat/oeleo/blob/main/docs/install.md) for the extras and the `oeleo` command, and
+[HISTORY.md](https://github.com/ife-bat/oeleo/blob/main/HISTORY.md) for what has changed. Read it before you upgrade from 0.7.0.
 
-From a clone (development), use **uv** — see [docs/development.md](docs/development.md).
+From a clone (development), use **uv** — see [docs/development.md](https://github.com/ife-bat/oeleo/blob/main/docs/development.md).
 
 ## Quick example (local → local)
 

@@ -1,6 +1,6 @@
 [project]
 name = "oeleo"
-version = "0.9.0"
+version = "0.10.0"
 description = "A one-eyed tool to copy files with."
 authors = [{ name = "jepegit", email = "jepe@ife.no" }]
 license = { text = "MIT" }
@@ -28,6 +28,8 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/ife-bat/oeleo"
 Repository = "https://github.com/ife-bat/oeleo"
+Documentation = "https://oeleo.readthedocs.io"
+Changelog = "https://github.com/ife-bat/oeleo/blob/main/HISTORY.md"
 
 [project.scripts]
 oeleo = "oeleo.cli:main"
@@ -58,6 +60,11 @@ all = [
 [build-system]
 requires = ["hatchling>=1.18.0"]
 build-backend = "hatchling.build"
+
+# Without this list, the source package on PyPI gets every file in the repo
+# (installer, editor setup, issue notes, ...).
+[tool.hatch.build.targets.sdist]
+include = ["/oeleo", "/tests", "/HISTORY.md", "/LICENSE.md", "/README.md"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"

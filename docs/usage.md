@@ -35,7 +35,7 @@ It does connect to the destination, so it also shows whether the login works. It
 A dry run uses the same [exit codes](#exit-codes) as a real run, except 3, because it takes no lock. If the destination folder does not exist yet, a dry run does not create it: it stops with code 4 and lists no files.
 
 !!! warning "Older versions copy the files"
-    Before 24 December 2026 (0.7.0, which is on PyPI, 0.8.0 and early builds of 0.9.0), a dry run could really copy files. Do not use it there.
+    In 0.7.0, 0.8.0 and builds of 0.9.0 from before 24 December 2026, a dry run could really copy files. Do not use it there. On PyPI, 0.10.0 is the first version with the fix.
 
 ## Exit codes
 
