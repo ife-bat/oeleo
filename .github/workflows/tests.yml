@@ -124,7 +124,7 @@ jobs:
           # rsync logs in without prompting, so the host key must be known.
           mkdir -p ~/.ssh
           for i in {1..30}; do
-            ssh-keyscan -p 2222 localhost 2>/dev/null | grep . >> ~/.ssh/known_hosts && exit 0
+            ssh-keyscan -p 2222 localhost 2>/dev/null | grep -v '^#' >> ~/.ssh/known_hosts && exit 0
             sleep 1
           done
           echo "SSH server did not become ready" >&2
