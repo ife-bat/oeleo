@@ -55,7 +55,9 @@ def test_ensure_connection(con):
         con.ensure_connection()
 
     con.c.run.side_effect = EOFError()
-    with pytest.raises(OeleoConnectionError, match="Lost connection"):
+    with pytest.raises(
+        OeleoConnectionError, match="Lost connection to SSH server localhost .EOFError"
+    ):
         con.ensure_connection()
 
 
@@ -63,7 +65,10 @@ def test_ensure_connection_connects_first(con):
     con.c = None
     with (
         patch.object(con, "connect", side_effect=RuntimeError("refused")),
-        pytest.raises(OeleoConnectionError, match="Could not connect"),
+        pytest.raises(
+            OeleoConnectionError,
+            match="could not connect to SSH server localhost: RuntimeError: refused",
+        ),
     ):
         con.ensure_connection()
 

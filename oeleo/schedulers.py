@@ -115,11 +115,11 @@ class SimpleScheduler(SchedulerBase):
                 self.worker.run()
             except OeleoConnectionError as e:
                 log.error(
-                    "Destination connection lost (%s); will retry next interval",
+                    "Destination not available (%s); will retry next interval",
                     e,
                 )
                 self.worker.reporter.report(
-                    f"Destination connection lost; retrying next interval ({e})"
+                    f"Destination not available; retrying next interval ({e})"
                 )
             except OeleoBusy as e:
                 log.warning("%s; skipping this interval", e)

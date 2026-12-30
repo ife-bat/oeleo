@@ -56,7 +56,19 @@ With code 4, `oeleo run` prints one line, for example:
 oeleo: cannot reach the destination: could not log in to \\server\raw as oeleo: The user name or password is incorrect. (Windows error 1326)
 ```
 
-The same message is written to `oeleo.log`. For an SSH server the message is only `Lost connection to remote destination: <folder>`, both when the server does not answer and when it refuses the login, so check both.
+The same message is written to `oeleo.log`. For an SSH server it says which step failed:
+
+| The message contains | Check |
+|:---------------------|:------|
+| `the name was not found` | The server name in `OELEO_EXTERNAL_HOST`, and the network or VPN. |
+| `did not answer` | That the server is on, and the network or VPN. |
+| `refused the connection` | That the SSH service runs on the server, and the port number. |
+| `did not answer as an SSH server` | The port number. The server can also be overloaded or block this PC. |
+| `the server refused the user name or password` (or `the key`) | `OELEO_USERNAME`, and `OELEO_PASSWORD` or the key. The server does not say which of the two is wrong. |
+| `closed the connection during login` | The server log. The server may be overloaded, block this PC, or have ended the login after too many attempts. |
+| `does not accept password login` | Use a key file (`OELEO_KEY_FILENAME`) instead. |
+| `cannot read the key file`, `is protected by a passphrase` or `is not a private key` | The file in `OELEO_KEY_FILENAME`. |
+| `Lost connection` | Nothing at first: the login worked, but the connection broke afterwards. |
 
 With code 2 because of missing settings, the message names all of them and the files that were read:
 
