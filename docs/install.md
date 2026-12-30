@@ -67,7 +67,7 @@ See [packages/oeleo-app/README.md](https://github.com/ife-bat/oeleo/blob/main/pa
 
 ## Development (clone)
 
-Day-to-day toolchain is **uv** (`uv.lock` is committed). Requires Python `>=3.11,<3.13` (see `pyproject.toml`); develop on **3.11+** (CI uses 3.12).
+Day-to-day toolchain is **uv** (`uv.lock` is committed). Requires Python `>=3.11` (see `pyproject.toml`); CI tests 3.12 and 3.13.
 
 ```bash
 uv sync --extra ssh --extra sharepoint --extra rich --extra watch   # what CI uses

@@ -15,7 +15,7 @@ From this release a dry run copies nothing and lists what would be copied.
 
 ### Before you upgrade from 0.7.0
 
-- **Python 3.11 or 3.12 is required.** 0.7.0 also accepted 3.8 to 3.10.
+- **Python 3.11 or newer is required.** 0.7.0 accepted 3.8 to 3.12.
 - **SSH and SharePoint are now extras.** Install `oeleo[ssh]` or
   `oeleo[sharepoint]`. A plain `pip install oeleo` only copies to local folders
   and network drives. Coloured output is in `oeleo[rich]`.
@@ -48,6 +48,8 @@ Scripts that use the classes directly:
 
 ### Added
 
+- Support for Python 3.13. On 3.13, `pip install oeleo` used to install 0.5.0 from
+  2023, because later versions did not allow it.
 - An `oeleo` command: `run`, `dump-db`, `config` and `version`.
 - Exit codes for `oeleo run`: 2 for a missing or invalid setting, 3 when another
   run uses the same database, 4 when the destination cannot be reached, and 5 when

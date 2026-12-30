@@ -1,6 +1,6 @@
 # Development
 
-Day-to-day toolchain is **uv** (`uv.lock` is committed). Requires Python `>=3.11,<3.13` (see `pyproject.toml`); develop on **3.11+** (CI uses 3.12).
+Day-to-day toolchain is **uv** (`uv.lock` is committed). Requires Python `>=3.11` (see `pyproject.toml`); CI tests 3.12 and 3.13.
 
 ```bash
 # Sync the project environment with the extras the tests need
@@ -70,7 +70,7 @@ No workflow uploads to PyPI, so publishing is done by hand:
 4. Check the package from PyPI in an empty environment:
 
     ```bash
-    uvx --refresh --python 3.12 oeleo version
+    uvx --refresh --python 3.13 oeleo version
     ```
 
 5. Tag the commit. A tag that starts with `v` also builds the Windows installer
