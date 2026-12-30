@@ -56,10 +56,10 @@ For PCs without Python, or without internet, use `oeleo-setup-<version>.exe`. It
 
 ## Status and settings page (GUI)
 
-The GUI is a separate package, so it never weighs down a plain `oeleo` install:
+The GUI is a separate package, so it never weighs down a plain `oeleo` install. It is not on PyPI; install it from GitHub (needs git, and `oeleo` 0.10.0 on PyPI):
 
 ```bash
-pip install oeleo-app
+pip install "oeleo-app @ git+https://github.com/ife-bat/oeleo#subdirectory=packages/oeleo-app"
 oeleo-app        # opens http://127.0.0.1:8765
 ```
 

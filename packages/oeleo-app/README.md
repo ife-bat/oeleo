@@ -25,7 +25,8 @@ The page never runs transfers in its own process. Scheduled runs are done by
 ## Run it
 
 ```bash
-pip install oeleo-app            # pulls in oeleo[ssh,sharepoint,rich,watch] and NiceGUI
+# Not on PyPI. Pulls in oeleo[ssh,sharepoint,rich,watch] and NiceGUI.
+pip install "oeleo-app @ git+https://github.com/ife-bat/oeleo#subdirectory=packages/oeleo-app"
 oeleo-app                        # opens http://127.0.0.1:8765
 oeleo-app --config C:\oeleo\oeleo.toml
 ```
