@@ -86,3 +86,25 @@ def test_dump_db_csv_roundtrip(tmp_path):
     text = dump_db(db_name=str(db_path), output_format="csv")
     rows = list(csv.DictReader(io.StringIO(text)))
     assert len(rows) == 3
+
+
+@pytest.mark.parametrize("output_format", ["csv", "human", "xml"])
+def test_dump_db_closes_the_database(tmp_path, monkeypatch, output_format):
+    db_path = tmp_path / "book.db"
+    _seed_db(db_path).close()
+    opened = []
+
+    class RecordingDbHandler(SimpleDbHandler):
+        def initialize_db(self):
+            super().initialize_db()
+            opened.append(self.db_instance)
+
+    monkeypatch.setattr("oeleo.utils.SimpleDbHandler", RecordingDbHandler)
+
+    if output_format == "xml":  # also when the dump fails
+        with pytest.raises(ValueError, match="unsupported output_format"):
+            dump_db(db_name=str(db_path), output_format=output_format)
+    else:
+        dump_db(db_name=str(db_path), output_format=output_format)
+
+    assert [db.is_closed() for db in opened] == [True]

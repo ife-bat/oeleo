@@ -225,14 +225,17 @@ def dump_db(
     """
     [db_name] = require_settings(OELEO_DB_NAME=db_name)
     bookkeeper = SimpleDbHandler(db_name)
-    bookkeeper.initialize_db()
-    return dump_bookkeeper(
-        bookkeeper,
-        code=code,
-        verbose=verbose,
-        output_format=output_format,
-        output=output,
-    )
+    try:
+        bookkeeper.initialize_db()
+        return dump_bookkeeper(
+            bookkeeper,
+            code=code,
+            verbose=verbose,
+            output_format=output_format,
+            output=output,
+        )
+    finally:
+        bookkeeper.close()
 
 
 def dump_worker_db_table(

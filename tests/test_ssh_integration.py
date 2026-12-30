@@ -6,6 +6,7 @@ import pytest
 
 from oeleo.connectors import SSHConnector
 from oeleo.errors import OeleoConnectionError, OeleoMissingFolder
+from oeleo.utils import calculate_checksum
 
 
 def _missing_env_vars():
@@ -187,7 +188,7 @@ def test_ssh_connector_handles_spaces_in_remote_path(ssh_remote_dir, tmp_path):
         checksum = connector.calculate_checksum(
             PurePosixPath("dir with spaces") / "spaced name.txt"
         )
-        assert isinstance(checksum, str) and len(checksum) == 64  # sha256
+        assert checksum == calculate_checksum(local_file)
 
         files = connector.base_filter_sub_method(".txt")
         assert any(f.name == "spaced name.txt" for f in files)
@@ -206,7 +207,7 @@ def test_ssh_connector_handles_spaces_in_remote_path(ssh_remote_dir, tmp_path):
 
 
 # --------------------------------------------------------------- v0.8
-# These need key-based login (OELEO_KEY_FILENAME) and rsync on both sides.
+# Key-based login needs OELEO_KEY_FILENAME; the rsync test also needs rsync on both sides.
 
 
 @pytest.fixture
@@ -238,8 +239,6 @@ def test_ssh_rsync_copy_and_delta_update(ssh_key_remote_dir, tmp_path):
             f.write(b"more data")
         assert connector.move_func(local_file, remote_file)
 
-        from oeleo.utils import calculate_checksum
-
         assert connector.calculate_checksum(remote_file) == calculate_checksum(
             local_file
         )
@@ -250,11 +249,22 @@ def test_ssh_rsync_copy_and_delta_update(ssh_key_remote_dir, tmp_path):
 
 
 @pytest.mark.ssh
+@pytest.mark.parametrize("login", ["password", "key"])
 def test_ssh_worker_end_to_end_with_subdirs_verify_and_log(
-    ssh_key_remote_dir, tmp_path
+    ssh_remote_dir, tmp_path, login
 ):
     from oeleo.transferlog import verify_transfer_log
     from oeleo.workers import ssh_worker
+
+    if login == "key" and not os.getenv("OELEO_KEY_FILENAME"):
+        pytest.skip("Set OELEO_KEY_FILENAME for key-based SSH tests.")
+    remote_dir = PurePosixPath(ssh_remote_dir) / f"worker-{login}"
+    connector = SSHConnector(directory=remote_dir, use_password=True)
+    connector.connect()
+    try:
+        connector.create_directory()
+    finally:
+        connector.close()
 
     src = tmp_path / "from"
     for sub in ("a", "b"):
@@ -264,8 +274,9 @@ def test_ssh_worker_end_to_end_with_subdirs_verify_and_log(
     worker = ssh_worker(
         db_name=str(tmp_path / "db.sqlite"),
         base_directory_from=src,
-        base_directory_to=ssh_key_remote_dir,
+        base_directory_to=remote_dir,
         extension=".res",
+        use_password=login == "password",
         include_subdirs=True,
         external_subdirs=True,
         transfer_log=log_path,
@@ -276,6 +287,10 @@ def test_ssh_worker_end_to_end_with_subdirs_verify_and_log(
         worker.run()
         worker.filter_local()
         worker.run()  # second run: nothing to copy
+        for sub in ("a", "b"):
+            name = f"{sub}/data.res"
+            remote_checksum = worker.external_connector.calculate_checksum(name)
+            assert remote_checksum == calculate_checksum(src / name)
     finally:
         worker.close()
 

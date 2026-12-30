@@ -99,18 +99,6 @@ jobs:
 
   ssh:
     runs-on: ubuntu-latest
-    services:
-      ssh:
-        image: linuxserver/openssh-server:latest
-        ports:
-          - 2222:2222
-        env:
-          PUID: 1000
-          PGID: 1000
-          TZ: UTC
-          USER_NAME: oeleo
-          USER_PASSWORD: oeleo
-          PASSWORD_ACCESS: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -126,19 +114,34 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra ssh --extra sharepoint --extra rich --extra watch
 
-      - name: Wait for SSH service
+      - name: Start SSH server (password and key login, rsync)
         run: |
+          docker build -t oeleo-ssh-rsync -f tests/docker/ssh-rsync.Dockerfile tests/docker
+          ssh-keygen -q -t ed25519 -N "" -f "$RUNNER_TEMP/oeleo_key"
+          docker run -d --name oeleo-ssh -p 2222:2222 oeleo-ssh-rsync
+          docker exec -i -u oeleo oeleo-ssh \
+            sh -c 'umask 077 && cat > ~/.ssh/authorized_keys' < "$RUNNER_TEMP/oeleo_key.pub"
+          # rsync logs in without prompting, so the host key must be known.
+          mkdir -p ~/.ssh
           for i in {1..30}; do
-            nc -z 127.0.0.1 2222 && exit 0
+            ssh-keyscan -p 2222 localhost 2>/dev/null | grep -v '^#' >> ~/.ssh/known_hosts && exit 0
             sleep 1
           done
-          echo "SSH service did not become ready" >&2
+          echo "SSH server did not become ready" >&2
+          docker logs oeleo-ssh
           exit 1
 
       - name: Run SSH tests
-        run: uv run pytest -m ssh
+        shell: bash  # with pipefail, so a failing test fails the step
+        run: |
+          uv run pytest -m ssh | tee ssh-tests.log
+          if grep -q "^SKIPPED" ssh-tests.log; then
+            echo "SSH tests were skipped; all of them must run here" >&2
+            exit 1
+          fi
         env:
           OELEO_SSH_TESTS: "1"
           OELEO_USERNAME: oeleo
           OELEO_EXTERNAL_HOST: localhost:2222
           OELEO_PASSWORD: oeleo
+          OELEO_KEY_FILENAME: ${{ runner.temp }}/oeleo_key

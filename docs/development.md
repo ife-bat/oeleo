@@ -26,6 +26,12 @@ uv build
 uv publish   # uses PyPI token from the environment / keyring
 ```
 
+## Offline wheels for Windows
+
+`uv run nox -s pack` collects oeleo and all its dependencies, in the versions from `uv.lock`, as wheels in `oeleo-bins/`. They are for a 64-bit Windows PC that already has Python 3.12 but no internet. For a PC without Python, build the [installer](https://github.com/ife-bat/oeleo/blob/main/installer/README.md) instead.
+
+If `BIN_SERVER_NAME` and `BIN_SERVER_FOLDER` are set, the wheels are also copied there with `scp`.
+
 ## Documentation (Zensical)
 
 Docs live under `docs/` and are built with [Zensical](https://zensical.org/). They are published at https://oeleo.readthedocs.io (see `.readthedocs.yaml` at the repo root). The [API reference](api.md) is generated from docstrings by mkdocstrings, so write docstrings in Google style (`Args:`, `Returns:`).
