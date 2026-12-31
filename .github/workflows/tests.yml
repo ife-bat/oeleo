@@ -200,12 +200,14 @@ jobs:
 
   ssh-windows:
     # An instrument PC (Windows) that copies to a Linux server. The server runs in
-    # WSL, because Windows runners cannot run Linux containers.
+    # WSL, because Windows runners cannot run Linux containers. WSL 1 has no virtual
+    # machine; with WSL 2 the server sometimes stopped and the runner froze.
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13"]
     runs-on: windows-latest
+    timeout-minutes: 15
     env:
       UV_PYTHON: ${{ matrix.python-version }}
     steps:
@@ -238,10 +240,10 @@ jobs:
 
       - name: Start a Linux SSH server in WSL (password and key login)
         shell: pwsh
-        timeout-minutes: 10
         run: |
           $key = "$env:RUNNER_TEMP\oeleo_key"
           ssh-keygen -q -t ed25519 -N "" -f $key
+          wsl --set-default-version 1
           wsl --install -d Ubuntu-24.04 --no-launch
           if ($LASTEXITCODE -ne 0) { throw "could not install Ubuntu in WSL" }
           $setup = (Resolve-Path tests/docker/wsl-ssh-server.sh).Path
