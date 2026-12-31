@@ -241,7 +241,7 @@ jobs:
         timeout-minutes: 10
         run: |
           $key = "$env:RUNNER_TEMP\oeleo_key"
-          ssh-keygen -q -t ed25519 -N '""' -f $key
+          ssh-keygen -q -t ed25519 -N "" -f $key
           wsl --install -d Ubuntu-24.04 --no-launch
           if ($LASTEXITCODE -ne 0) { throw "could not install Ubuntu in WSL" }
           $setup = (Resolve-Path tests/docker/wsl-ssh-server.sh).Path
@@ -284,3 +284,14 @@ jobs:
           OELEO_EXTERNAL_HOST: localhost:2222
           OELEO_PASSWORD: oeleo
           OELEO_KEY_FILENAME: ${{ runner.temp }}\oeleo_key
+
+      - name: Show the state of WSL and the SSH server's log
+        if: failure()
+        shell: pwsh
+        run: |
+          wsl --version
+          wsl --list --verbose
+          Get-Content "$env:RUNNER_TEMP\sshd.log" -Tail 60
+          Get-Process wsl*, vmmem* -ErrorAction SilentlyContinue | Format-Table Name, Id, StartTime
+          wsl -d Ubuntu-24.04 -u root -- bash -c "uptime; journalctl -n 40 --no-pager; dmesg | tail -30"
+          exit 0

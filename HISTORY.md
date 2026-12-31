@@ -87,6 +87,8 @@ Scripts that use the classes directly:
   all missing and invalid settings at once.
 - `OELEO_PASSWORD` was required also for SSH login with a key file.
 - SSH paths with spaces or special characters.
+- Names with letters such as å and ø were read wrongly from an SSH server on Windows,
+  so `Worker.check()` reported those files as missing on the server.
 - Errors while listing or checking files over SSH were not reported as errors.
 - A failed SSH connection now says why, for example a wrong password or a server
   that does not answer.

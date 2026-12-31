@@ -1,6 +1,6 @@
 """Unit tests for SEC-03: OELEO_PASSWORD optional when use_password=False."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
@@ -47,6 +47,7 @@ def test_key_auth_connect_uses_key_filename_only(key_ssh_env):
         host="localhost",
         user="tester",
         connect_kwargs={"key_filename": ["/tmp/fake_id_rsa"]},
+        config=ANY,
     )
     assert connector.c is fake_connection
     assert "password" not in mock_conn.call_args.kwargs["connect_kwargs"]
@@ -81,6 +82,7 @@ def test_password_auth_connect_uses_session_password(monkeypatch):
         host="localhost",
         user="tester",
         connect_kwargs={"password": "secret"},
+        config=ANY,
     )
     assert connector.c is fake_connection
 
