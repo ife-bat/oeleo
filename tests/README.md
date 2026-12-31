@@ -9,6 +9,20 @@ uv run pytest
 ```
 
 
+## Upgrade from 0.7.0
+
+These tests make a database with the real oeleo 0.7.0 from PyPI and open it with
+this version. They are skipped unless `OELEO_070_PYTHON` is the interpreter of an
+environment with 0.7.0, which needs Python 3.12 or older:
+
+```bash
+uv venv --python 3.12 /tmp/oeleo-070
+uv pip install --python /tmp/oeleo-070/bin/python oeleo==0.7.0
+OELEO_070_PYTHON=/tmp/oeleo-070/bin/python uv run pytest tests/test_upgrade_from_070.py
+```
+
+On Windows the interpreter is `Scripts\python.exe` in that folder.
+
 ## SSH integration tests
 
 These tests are skipped by default. They require a real SSH server.
@@ -105,6 +119,12 @@ uv run pytest -m ssh
 ```
 
 You also need `rsync` and `ssh` installed locally.
+
+### From Windows
+
+CI also runs the SSH tests on Windows, against an SSH server in WSL
+(`tests/docker/wsl-ssh-server.sh`, see the `ssh-windows` job). The rsync test is
+left out there, because Windows has no rsync of its own.
 
 ### Useful Docker commands
 

@@ -13,3 +13,5 @@ chmod 600 /home/oeleo/.ssh/authorized_keys
 sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication yes/' /etc/ssh/sshd_config
 rm -f /etc/ssh/sshd_config.d/*.conf
 mkdir -p /run/sshd
+# PowerShell adds "\r\n" to what it pipes in; stop before bash reads that.
+exit 0
