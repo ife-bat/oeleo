@@ -1,10 +1,13 @@
 import datetime
 import logging
+import os
+import shlex
 from pathlib import Path
 
 import dotenv
 import pytest
 
+from oeleo.connectors import SSHConnector
 from oeleo.utils import start_logger
 from oeleo.workers import simple_worker
 
@@ -87,3 +90,32 @@ def simple_worker_with_two_matching_and_one_not_matching(
     )
 
     return worker
+
+
+@pytest.fixture(scope="module")
+def ssh_remote_dir():
+    """A new folder on the SSH test server, with root.txt and sub/nested.txt."""
+    if os.getenv("OELEO_SSH_TESTS") != "1":
+        pytest.skip("Set OELEO_SSH_TESTS=1 to enable SSH integration tests.")
+    required = ["OELEO_USERNAME", "OELEO_EXTERNAL_HOST", "OELEO_PASSWORD"]
+    missing = [key for key in required if not os.getenv(key)]
+    if missing:
+        pytest.skip(f"Missing SSH env vars: {', '.join(missing)}")
+
+    connector = SSHConnector(directory="/tmp", use_password=True)
+    connector.connect()
+    options = {"hide": True, "in_stream": False}
+    try:
+        base_dir = connector.c.run("mktemp -d", **options).stdout.strip()
+        folder = shlex.quote(base_dir)
+        try:
+            connector.c.run(
+                f"cd {folder} && mkdir sub && printf root > root.txt "
+                "&& printf nested > sub/nested.txt",
+                **options,
+            )
+            yield base_dir
+        finally:
+            connector.c.run(f"rm -rf {folder}", warn=True, **options)
+    finally:
+        connector.close()
