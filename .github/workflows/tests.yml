@@ -250,11 +250,22 @@ jobs:
             wsl -d Ubuntu-24.04 -u root -- bash -s -- (Get-Content "$key.pub").Trim()
           if ($LASTEXITCODE -ne 0) { throw "could not set up the SSH server" }
           # In the foreground of its own process: WSL stops when nothing runs in it.
-          Start-Process wsl -ArgumentList "-d Ubuntu-24.04 -u root -- /usr/sbin/sshd -D -p 2222" -WindowStyle Hidden
+          $start = 'mkdir -p /run/sshd && exec /usr/sbin/sshd -D -e -p 2222'
+          Start-Process wsl -ArgumentList "-d Ubuntu-24.04 -u root -- bash -c `"$start`"" `
+            -WindowStyle Hidden -RedirectStandardError "$env:RUNNER_TEMP\sshd.log"
           foreach ($i in 1..30) {
-            if (ssh-keyscan -p 2222 localhost 2>$null) { exit 0 }
             Start-Sleep -Seconds 1
+            $client = [System.Net.Sockets.TcpClient]::new()
+            try {
+              $client.Connect("localhost", 2222)
+              $greeting = [System.IO.StreamReader]::new($client.GetStream()).ReadLine()
+              if ($greeting -like "SSH-*") { Write-Output $greeting; exit 0 }
+            } catch { $reason = "$_" } finally { $client.Dispose() }
           }
+          Write-Output "last error: $reason"
+          Get-Content "$env:RUNNER_TEMP\sshd.log"
+          wsl -d Ubuntu-24.04 -u root -- ss -tlnp
+          wsl --list --verbose
           throw "SSH server did not become ready"
 
       - name: Run SSH tests
