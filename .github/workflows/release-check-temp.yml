@@ -1,0 +1,56 @@
+name: Release check (temporary)
+on:
+  push:
+    branches: ["claude/project-thread-1wqyv9"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - uses: astral-sh/setup-uv@v7
+      - name: Add pull request 116 (only in this run)
+        run: |
+          git config user.name check; git config user.email check@localhost
+          git merge --no-edit 7f4dbb101b179eac652577886cbc140b0123a056
+          git diff --stat origin/main HEAD
+      - run: uv build && sha256sum dist/* && cp tests/lightweight_check.py .github/release-check/cli_check.sh dist/
+      - uses: actions/upload-artifact@v7
+        with: {name: packages, path: dist/}
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      # No checkout, so only the built package can be imported.
+      - uses: actions/setup-python@v7
+        with: {python-version: "${{ matrix.python-version }}"}
+      - uses: actions/download-artifact@v8
+        with: {name: packages, path: pkg}
+      - name: Plain install from the wheel
+        run: |
+          python -m venv bare; b=bare/bin; [ -d $b ] || b=bare/Scripts
+          $b/python -m pip install pkg/*.whl
+          $b/python pkg/lightweight_check.py
+          $b/oeleo version | tr -d '\r' | grep -x 'oeleo 0.10.0'
+          bash pkg/cli_check.sh "$PWD/$b/python"
+      - name: Install with all extras
+        run: |
+          python -m venv all; b=all/bin; [ -d $b ] || b=all/Scripts
+          $b/python -m pip install -q "$(ls pkg/*.whl)[all]"
+          $b/python -m pip check
+          $b/python -c "import fabric, msal, requests, truststore, rich, watchdog; print('extras ok')"
+          if [ "$RUNNER_OS" = Windows ]; then $b/python -c "import pystray, PIL.Image; print('tray ok')"; fi
+          bash pkg/cli_check.sh "$PWD/$b/python"
+      - name: Install from the source package
+        run: |
+          python -m venv src; b=src/bin; [ -d $b ] || b=src/Scripts
+          $b/python -m pip install -q pkg/*.tar.gz
+          $b/oeleo version | tr -d '\r' | grep -x 'oeleo 0.10.0'
