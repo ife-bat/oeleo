@@ -6,7 +6,7 @@
 
 ## Stack / runtime
 
-- **Language:** Python (`requires-python = ">=3.11,<3.13"` in `pyproject.toml`; develop with **3.11+**; CI uses **3.12**).
+- **Language:** Python (`requires-python = ">=3.11"` in `pyproject.toml`; develop with **3.11+**; CI tests **3.12** and **3.13**).
 - **Package manager:** **`uv`** (`uv.lock` present). Prefer `uv run` / `uv sync` — do **not** assume Poetry for day-to-day work.
 - **Build backend:** hatchling.
 - **Core deps:** peewee, python-dotenv, rich, Fabric, msal, requests; optional `watchdog` (`[watch]`) and `pystray` + `watchdog` (`[all]`).

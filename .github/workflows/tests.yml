@@ -33,7 +33,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12", "3.13"]
     runs-on: ${{ matrix.os }}
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -41,7 +44,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
@@ -49,13 +52,37 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra ssh --extra sharepoint --extra rich --extra watch
 
+      - name: Install oeleo 0.7.0 for the upgrade tests
+        # In its own environment on 3.12: 0.7.0 does not allow newer Python.
+        # The date keeps its dependencies as they were when this was written.
+        shell: bash
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/oeleo-070"
+          python="$RUNNER_TEMP/oeleo-070/bin/python"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            python="$RUNNER_TEMP/oeleo-070/Scripts/python.exe"
+          fi
+          uv pip install --python "$python" --exclude-newer 2026-12-31 oeleo==0.7.0
+          echo "OELEO_070_PYTHON=$python" >> "$GITHUB_ENV"
+
       - name: Run unit tests (exclude ssh)
         # Fails if line coverage of the oeleo package drops below 80 %.
         run: uv run pytest -m "not ssh" --cov=oeleo --cov-report=term --cov-fail-under=80
 
+      - name: Check that the tray extra installs and loads
+        # Windows only: pystray needs a display on Linux.
+        if: runner.os == 'Windows'
+        run: uv run --extra tray python -c "import sys, pystray, PIL.Image; print(sys.version)"
+
   core-only:
     # A bare `pip install oeleo` must stay lightweight (no extras pulled in).
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -63,7 +90,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
@@ -78,7 +105,13 @@ jobs:
 
   app:
     # The NiceGUI status/settings page (separate oeleo-app package).
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -86,7 +119,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
@@ -98,7 +131,13 @@ jobs:
         run: uv run pytest packages/oeleo-app/tests
 
   ssh:
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -106,13 +145,26 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
 
       - name: Install dependencies
         run: uv sync --extra ssh --extra sharepoint --extra rich --extra watch
+
+      - name: Install oeleo 0.7.0 for the upgrade tests
+        # In its own environment on 3.12: 0.7.0 does not allow newer Python.
+        # The date keeps its dependencies as they were when this was written.
+        shell: bash
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/oeleo-070"
+          python="$RUNNER_TEMP/oeleo-070/bin/python"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            python="$RUNNER_TEMP/oeleo-070/Scripts/python.exe"
+          fi
+          uv pip install --python "$python" --exclude-newer 2026-12-31 oeleo==0.7.0
+          echo "OELEO_070_PYTHON=$python" >> "$GITHUB_ENV"
 
       - name: Start SSH server (password and key login, rsync)
         run: |
@@ -145,3 +197,99 @@ jobs:
           OELEO_EXTERNAL_HOST: localhost:2222
           OELEO_PASSWORD: oeleo
           OELEO_KEY_FILENAME: ${{ runner.temp }}/oeleo_key
+
+  ssh-windows:
+    # An instrument PC (Windows) that copies to a Linux server. The server runs in
+    # WSL, because Windows runners cannot run Linux containers. WSL 1 has no virtual
+    # machine; with WSL 2 the runner froze once.
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install dependencies
+        run: uv sync --extra ssh --extra sharepoint --extra rich --extra watch
+
+      - name: Install oeleo 0.7.0 for the upgrade tests
+        # In its own environment on 3.12: 0.7.0 does not allow newer Python.
+        # The date keeps its dependencies as they were when this was written.
+        shell: bash
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/oeleo-070"
+          python="$RUNNER_TEMP/oeleo-070/bin/python"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            python="$RUNNER_TEMP/oeleo-070/Scripts/python.exe"
+          fi
+          uv pip install --python "$python" --exclude-newer 2026-12-31 oeleo==0.7.0
+          echo "OELEO_070_PYTHON=$python" >> "$GITHUB_ENV"
+
+      - name: Install a Linux SSH server in WSL (password and key login)
+        shell: pwsh
+        run: |
+          $key = "$env:RUNNER_TEMP\oeleo_key"
+          ssh-keygen -q -t ed25519 -N "" -f $key
+          wsl --set-default-version 1
+          wsl --install -d Ubuntu-24.04 --no-launch
+          if ($LASTEXITCODE -ne 0) { throw "could not install Ubuntu in WSL" }
+          $setup = (Resolve-Path tests/docker/wsl-ssh-server.sh).Path
+          # Read from stdin, so no Windows path has to be translated.
+          (Get-Content $setup -Raw).Replace("`r", "") |
+            wsl -d Ubuntu-24.04 -u root -- bash -s -- (Get-Content "$key.pub").Trim()
+          if ($LASTEXITCODE -ne 0) { throw "could not set up the SSH server" }
+
+      - name: Run SSH tests
+        # Without the rsync test: oeleo only uses rsync on Windows when asked to,
+        # and Windows has no rsync of its own.
+        shell: pwsh
+        run: |
+          # The server must start in the same step as the tests: wsl.exe ends with the
+          # step, and WSL stops Linux about 20 seconds after that.
+          $start = 'mkdir -p /run/sshd && exec /usr/sbin/sshd -D -e -p 2222'
+          Start-Process wsl -ArgumentList "-d Ubuntu-24.04 -u root -- bash -c `"$start`"" `
+            -WindowStyle Hidden -RedirectStandardError "$env:RUNNER_TEMP\sshd.log"
+          $ready = $false
+          foreach ($i in 1..30) {
+            Start-Sleep -Seconds 1
+            $client = [System.Net.Sockets.TcpClient]::new()
+            try {
+              $client.Connect("localhost", 2222)
+              $greeting = [System.IO.StreamReader]::new($client.GetStream()).ReadLine()
+              if ($greeting -like "SSH-*") { $ready = $true; break }
+            } catch { $reason = "$_" } finally { $client.Dispose() }
+          }
+          if (-not $ready) { throw "SSH server did not become ready: $reason" }
+
+          uv run pytest -m ssh -k "not rsync" | Tee-Object ssh-tests.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Select-String -Quiet -Path ssh-tests.log -Pattern "^SKIPPED") {
+            throw "SSH tests were skipped; all of them must run here"
+          }
+        env:
+          OELEO_SSH_TESTS: "1"
+          OELEO_USERNAME: oeleo
+          OELEO_EXTERNAL_HOST: localhost:2222
+          OELEO_PASSWORD: oeleo
+          OELEO_KEY_FILENAME: ${{ runner.temp }}\oeleo_key
+
+      - name: Show the SSH server's log
+        if: failure()
+        shell: pwsh
+        run: |
+          wsl --list --verbose
+          Get-Content "$env:RUNNER_TEMP\sshd.log" -Tail 60
+          exit 0

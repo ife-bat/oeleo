@@ -58,6 +58,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "imports failed" }
           schtasks /Query /TN "oeleo\Run" /V /FO LIST
           if ($LASTEXITCODE -ne 0) { throw "scheduled task missing" }
+          $interval = (Get-ScheduledTask -TaskPath "\oeleo\" -TaskName "Run").Triggers[0].Repetition.Interval
+          if ($interval -ne "PT30M") { throw "new install runs every $interval, expected PT30M" }
           # secrets.env: no access at all for Users.
           $secrets = icacls "$app\config\secrets.env" | Out-String
           Write-Output $secrets
@@ -85,12 +87,31 @@ jobs:
         run: |
           $app = "C:\Program Files\oeleo"
           $before = Get-FileHash "$app\config\oeleo.toml"
+          # An administrator changed the interval and disabled the task. The
+          # command is from an older version, and must be updated.
+          $task = Get-ScheduledTask -TaskPath "\oeleo\" -TaskName "Run"
+          $command = $task.Actions[0].Arguments
+          $task.Triggers[0].Repetition.Interval = "PT7M"
+          $task.Actions[0].Arguments = "-m oeleo.old_command"
+          Set-ScheduledTask -InputObject $task | Out-Null
+          Disable-ScheduledTask -TaskPath "\oeleo\" -TaskName "Run" | Out-Null
           $setup = Get-ChildItem installer\build\oeleo-setup-*.exe | Select-Object -First 1
           Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/TASKS=scheduledtask", "/LOG=upgrade.log" -Wait
           if ((Get-FileHash "$app\config\oeleo.toml").Hash -ne $before.Hash) { throw "upgrade changed oeleo.toml" }
           if (-not (Test-Path "$app\data\oeleo.db")) { throw "upgrade removed the database" }
-          schtasks /Query /TN "oeleo\Run"
+          Select-String -Path upgrade.log -Pattern "scheduled task|schtasks" | ForEach-Object { $_.Line }
+          schtasks /Query /TN "oeleo\Run" /XML
           if ($LASTEXITCODE -ne 0) { throw "scheduled task missing after upgrade" }
+          $task = Get-ScheduledTask -TaskPath "\oeleo\" -TaskName "Run"
+          $interval = $task.Triggers[0].Repetition.Interval
+          if (@($task.Triggers).Count -ne 1 -or $interval -ne "PT7M") { throw "upgrade changed the interval from PT7M to $interval" }
+          if ($task.State -ne "Disabled") { throw "upgrade enabled a disabled task" }
+          if ($task.Actions[0].Arguments -ne $command) { throw "upgrade did not update the command: $($task.Actions[0].Arguments)" }
+          if ($task.Principal.UserId -notin "SYSTEM", "S-1-5-18") { throw "task runs as $($task.Principal.UserId) after upgrade" }
+          $service = New-Object -ComObject Schedule.Service
+          $service.Connect()
+          $sddl = $service.GetFolder("\oeleo").GetTask("Run").GetSecurityDescriptor(4)
+          if ($sddl -notlike "*;;;BU)*") { throw "users may not start the task after upgrade: $sddl" }
           & "$app\oeleo.cmd" --config "$app\config\oeleo.toml" run
           if ($LASTEXITCODE -ne 0) { throw "oeleo run failed after upgrade" }
 

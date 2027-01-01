@@ -1,6 +1,6 @@
 # Development
 
-Day-to-day toolchain is **uv** (`uv.lock` is committed). Requires Python `>=3.11,<3.13` (see `pyproject.toml`); develop on **3.11+** (CI uses 3.12).
+Day-to-day toolchain is **uv** (`uv.lock` is committed). Requires Python `>=3.11` (see `pyproject.toml`); CI tests 3.12 and 3.13.
 
 ```bash
 # Sync the project environment with the extras the tests need
@@ -53,7 +53,8 @@ Do the [one-time setup](#one-time-setup-for-publishing) before the first release
 this way.
 
 1. In a pull request, set the version with `uv version --bump minor` (or `patch`),
-   and move the notes in `HISTORY.md` from `Unreleased` to the new version.
+   and move the notes in `HISTORY.md` from `Unreleased` to the new version. The
+   date there must be the day you publish, so merge, tag and approve on that day.
 2. When it is merged and the tests on `main` are green, tag that commit:
 
     ```bash
@@ -72,7 +73,7 @@ this way.
 5. Check the package from PyPI in an empty environment:
 
     ```bash
-    uvx --refresh --python 3.12 oeleo version
+    uvx --refresh --python 3.13 oeleo version
     ```
 
 The build stops if the tag differs from the version in `pyproject.toml`, or if

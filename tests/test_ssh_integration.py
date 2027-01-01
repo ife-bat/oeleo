@@ -9,75 +9,10 @@ from oeleo.errors import OeleoConnectionError, OeleoMissingFolder
 from oeleo.utils import calculate_checksum
 
 
-def _missing_env_vars():
-    required = [
-        "OELEO_USERNAME",
-        "OELEO_EXTERNAL_HOST",
-        "OELEO_PASSWORD",
-    ]
-    return [key for key in required if not os.getenv(key)]
-
-
 def _run_quoted(connector, template, *parts, **kwargs):
     """Run a remote command with each path-like part shell-quoted."""
     quoted = [shlex.quote(str(p)) for p in parts]
     return connector.c.run(template.format(*quoted), **kwargs)
-
-
-@pytest.fixture(scope="module")
-def ssh_remote_dir():
-    if os.getenv("OELEO_SSH_TESTS") != "1":
-        pytest.skip("Set OELEO_SSH_TESTS=1 to enable SSH integration tests.")
-
-    missing = _missing_env_vars()
-    if missing:
-        pytest.skip(f"Missing SSH env vars: {', '.join(missing)}")
-
-    setup_connector = SSHConnector(
-        directory="/tmp",
-        use_password=True,
-        is_posix=True,
-    )
-    setup_connector.connect()
-    base_dir = None
-    try:
-        result = setup_connector.c.run("mktemp -d", hide=True, in_stream=False)
-        base_dir = result.stdout.strip()
-
-        _run_quoted(
-            setup_connector,
-            "mkdir -p {}/sub",
-            base_dir,
-            hide=True,
-            in_stream=False,
-        )
-        _run_quoted(
-            setup_connector,
-            "printf 'root' > {}/root.txt",
-            base_dir,
-            hide=True,
-            in_stream=False,
-        )
-        _run_quoted(
-            setup_connector,
-            "printf 'nested' > {}/sub/nested.txt",
-            base_dir,
-            hide=True,
-            in_stream=False,
-        )
-
-        yield base_dir
-    finally:
-        if base_dir:
-            _run_quoted(
-                setup_connector,
-                "rm -rf {}",
-                base_dir,
-                warn=True,
-                hide=True,
-                in_stream=False,
-            )
-        setup_connector.close()
 
 
 @pytest.mark.ssh
@@ -202,6 +137,23 @@ def test_ssh_connector_handles_spaces_in_remote_path(ssh_remote_dir, tmp_path):
             warn=True,
         )
         assert result.ok
+    finally:
+        connector.close()
+
+
+@pytest.mark.ssh
+def test_ssh_file_names_with_norwegian_letters(ssh_remote_dir, tmp_path):
+    """Windows does not use UTF-8 by default, but the server does."""
+    name = "måling æøå 25 °C.res"
+    local_file = tmp_path / name
+    local_file.write_text("cell")
+    connector = SSHConnector(directory=ssh_remote_dir, use_password=True)
+    connector.connect()
+    try:
+        remote_file = PurePosixPath(ssh_remote_dir) / name
+        assert connector.move_func(local_file, remote_file)
+        assert connector.calculate_checksum(name) == calculate_checksum(local_file)
+        assert connector.base_filter_sub_method(".res") == [remote_file]
     finally:
         connector.close()
 

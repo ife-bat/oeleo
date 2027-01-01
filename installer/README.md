@@ -17,7 +17,7 @@ Everything goes into `C:\Program Files\oeleo` (the folder cannot be changed):
 | Database and logs (defaults in the settings) | `data\` |
 | `OELEO_CONFIG` machine variable | points at the settings file |
 | Start menu: "oeleo status page" | opens the NiceGUI page |
-| Scheduled task `oeleo\Run` (optional, on by default) | `oeleo run` every 30 minutes as SYSTEM |
+| Scheduled task `oeleo\Run` (optional, on by default) | `oeleo run` every 30 minutes as SYSTEM (an upgrade keeps the schedule you have set) |
 
 After installing, open **oeleo status page** from the Start menu. Press
 **Edit as administrator** on the Settings tab: after a Windows (UAC) prompt the
@@ -103,7 +103,9 @@ them could make SYSTEM copy any file anywhere, so:
 
 Notes:
 
-- Change the interval in Task Scheduler (task `oeleo\Run`).
+- Change the interval in Task Scheduler (task `oeleo\Run`). An upgrade keeps it, and
+  a task you have disabled stays disabled. Installing again after an uninstall starts
+  at 30 minutes.
 - Silent install for IT deployment: `oeleo-setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES`
   (add `/TASKS=""` to skip the scheduled task).
 
@@ -198,7 +200,7 @@ drives the status page as that user in a headless browser
 (`tests/ui_check.py`, which also blocks every non-local request), checks
 that the user cannot read `secrets.env` or change the settings, that
 "Run now" copies a new file through the task, and that an upgrade keeps the
-settings. Screenshots and logs are uploaded as the `e2e-screenshots-and-logs`
+settings and the task's schedule. Screenshots and logs are uploaded as the `e2e-screenshots-and-logs`
 artifact.
 
 To try the browser check on your own machine against a running page:

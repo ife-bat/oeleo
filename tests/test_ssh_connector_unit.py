@@ -166,3 +166,9 @@ def test_windows_server_paths(ssh_env):
     c.c.run.return_value = _result()
     c.ensure_connection()
     assert c.c.run.call_args.args[0].startswith("if not exist")
+
+
+def test_server_text_is_read_as_utf8_whatever_this_computer_uses(ssh_env):
+    connector = SSHConnector(directory="/remote", use_password=True)
+    connector.connect()  # Fabric connects at the first command, so no server is needed
+    assert connector.c.config.run.encoding == "utf-8"
