@@ -215,6 +215,17 @@ def test_windows_server_checksum(windows_con, checksum):
     assert command == r'certutil -hashfile "C:\my data\a.xyz" MD5'
 
 
+@pytest.mark.parametrize(
+    "name", [r"..\..\evil.xyz", r"C:\evil.xyz", "D:evil.xyz", "a.xyz:evil"]
+)
+def test_windows_server_refuses_names_that_lead_to_another_folder(windows_con, name):
+    """Linux allows these file names, but on Windows they are paths."""
+    source = PurePosixPath("/data") / name
+    assert windows_con.move_func(source, windows_con.directory / name) is False
+    windows_con.c.put.assert_not_called()
+    windows_con.c.run.assert_not_called()
+
+
 def test_windows_server_answer_without_checksum(windows_con):
     windows_con.c.run.return_value = _result(stdout="CertUtil: Access is denied.\r\n")
     with pytest.raises(OeleoTransferError, match="no checksum"):

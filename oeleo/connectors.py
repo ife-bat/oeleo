@@ -658,6 +658,17 @@ class SSHConnector(Connector):
         )
         return tools.rsync_copy(cmd)
 
+    def _is_safe_windows_destination(self, to: PurePath) -> bool:
+        """False if a file name from Linux or macOS leads out of the folder.
+
+        There, a file can be called ``..\\..\\x`` or ``D:x``, which Windows reads as
+        another path. ``name:x`` would be written to a hidden stream of ``name``.
+        """
+        if not to.is_relative_to(self.directory):
+            return False
+        parts = to.relative_to(self.directory).parts
+        return not any(part == ".." or ":" in part for part in parts)
+
     def _sftp_path(self, path: PurePath) -> str:
         """Path for SFTP, where ``C:\\data`` on a Windows server is ``/C:/data``."""
         if self.is_posix:
@@ -686,6 +697,10 @@ class SSHConnector(Connector):
 
         With rsync, unchanged parts of an existing remote file are not sent again.
         """
+        if not self.is_posix and not self._is_safe_windows_destination(to):
+            log.error(f"Not copying {path}: {to} is not a file in {self.directory}")
+            return False
+
         exceptions = []
         if self.c is None:  # make this as a decorator ("@connected")
             log.debug("Connecting ...")
