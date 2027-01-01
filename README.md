@@ -8,7 +8,7 @@ Python package / app for transferring files from an instrument PC to a data serv
 
 ## Install
 
-From PyPI (end users), with Python 3.11 or 3.12:
+From PyPI (end users), with Python 3.11 or newer:
 
 ```bash
 pip install oeleo            # lightweight core: local / network-drive copies
