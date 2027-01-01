@@ -166,3 +166,37 @@ def test_tray_icon_updates_stop_when_the_icon_is_closed(tray):
         r._update_icon()  # returns instead of raising AttributeError
 
     assert len(updates) == 1
+
+
+def test_tray_menu_is_updated_when_the_status_changes(tray):
+    r, icon = tray
+    rounds = iter(["same", "run", "same", "stop"])
+
+    def next_round(_seconds):
+        step = next(rounds)
+        if step == "run":
+            r.status("run")
+        elif step == "stop":
+            r.icon = None
+
+    with patch("oeleo.reporters.time.sleep", side_effect=next_round):
+        r._update_icon()
+
+    assert icon.update_menu.call_count == 2  # at the start and for "run"
+    assert icon.icon is r.icon_image["run"]
+
+
+def test_tray_notification_is_cut_to_what_windows_takes(tray):
+    r, icon = tray
+    r.notify("x" * 300)
+    text = icon.notify.call_args.args[0]
+    assert len(text) == 255
+    assert text.endswith("x…")
+
+
+def test_tray_does_not_wait_for_an_icon_that_failed(tray, caplog):
+    r, icon = tray
+    icon.visible = False
+    r.icon_thread.is_alive.return_value = False
+    r._wait_until_visible()
+    assert "could not be shown" in caplog.text

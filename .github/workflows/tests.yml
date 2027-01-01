@@ -189,7 +189,7 @@ jobs:
       - name: Run SSH tests
         shell: bash  # with pipefail, so a failing test fails the step
         run: |
-          uv run pytest -m ssh | tee ssh-tests.log
+          uv run pytest -m ssh --ignore tests/test_tray_windows.py | tee ssh-tests.log
           if grep -q "^SKIPPED" ssh-tests.log; then
             echo "SSH tests were skipped; all of them must run here" >&2
             exit 1
@@ -277,7 +277,7 @@ jobs:
           }
           if (-not $ready) { throw "SSH server did not become ready: $reason" }
 
-          uv run pytest -m ssh -k "not rsync" | Tee-Object ssh-tests.log
+          uv run pytest -m ssh -k "not rsync" --ignore tests/test_tray_windows.py | Tee-Object ssh-tests.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Select-String -Quiet -Path ssh-tests.log -Pattern "^SKIPPED") {
             throw "SSH tests were skipped; all of them must run here"
@@ -334,7 +334,7 @@ jobs:
           "OELEO_PASSWORD=$password", "OELEO_WINDOWS_SSH_DIR=$folder" >> $env:GITHUB_ENV
 
       - name: Run the tests against the Windows server
-        run: uv run pytest -m ssh_windows_server
+        run: uv run pytest tests/test_ssh_windows_server.py
         env:
           OELEO_USERNAME: oeleo
           OELEO_EXTERNAL_HOST: localhost

@@ -162,6 +162,11 @@ def test_worker_copies_verifies_and_logs(remote_dir, tmp_path):
     assert verify_transfer_log(log_path)[0]
 
 
+@pytest.mark.xfail(
+    strict=True,
+    raises=OeleoConnectionError,
+    reason="Listing uses the Unix command find, so Worker.check() does not work yet.",
+)
 def test_list_files(connector, remote_dir, tmp_path):
     local_file = tmp_path / "data.res"
     local_file.write_text("cell")

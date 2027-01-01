@@ -1,6 +1,8 @@
 import getpass
+import hashlib
 import logging
 import os
+import re
 import shlex
 import sys
 import time
@@ -526,14 +528,35 @@ class SSHConnector(Connector):
             return []
         return [line for line in stdout.split("\n") if line]
 
+    def _parse_checksum(self, output: str, algorithm: str) -> str | None:
+        """Find the checksum in what ``<algorithm>sum`` or ``certutil`` printed."""
+        if self.is_posix:
+            parts = output.split()
+            return parts[0] if parts else None
+        # certutil prints text in the server's language around the line with the
+        # checksum. Older versions put spaces between the bytes.
+        length = hashlib.new(algorithm).digest_size * 2
+        for line in output.splitlines():
+            checksum = line.replace(" ", "").lower()
+            if re.fullmatch(rf"[0-9a-f]{{{length}}}", checksum):
+                return checksum
+        return None
+
     def calculate_checksum(self, f, hide=True, algorithm: str | None = None):
-        """Hash a remote file with the server's ``<algorithm>sum`` (e.g. sha256sum)."""
+        """Hash a file on the server.
+
+        Uses ``<algorithm>sum`` (e.g. sha256sum), or ``certutil`` on Windows.
+        """
         if self.c is None:  # make this as a decorator ("@connected")
             log.debug("Connecting ...")
             self.connect()
 
         algorithm = resolve_hash_algorithm(algorithm)
-        cmd = f"{algorithm}sum {self._remote_shell_token(self.directory / f)}"
+        path = self._remote_shell_token(self.directory / f)
+        if self.is_posix:
+            cmd = f"{algorithm}sum {path}"
+        else:
+            cmd = f"certutil -hashfile {path} {algorithm.upper()}"
         try:
             result = self.c.run(cmd, hide=hide, in_stream=False)
         except OeleoTransferError:
@@ -545,12 +568,12 @@ class SSHConnector(Connector):
         if not result.ok:
             raise OeleoTransferError(f"Failed to calculate checksum for {f}")
 
-        parts = (result.stdout or "").strip().split()
-        if not parts:
+        checksum = self._parse_checksum(result.stdout or "", algorithm)
+        if checksum is None:
             raise OeleoTransferError(
-                f"Failed to calculate checksum for {f}: empty output"
+                f"Failed to calculate checksum for {f}: empty output or no checksum in it"
             )
-        return parts[0]
+        return checksum
 
     def _ensure_remote_dir(self, remote_dir: Path) -> None:
         if self.c is None:
@@ -630,20 +653,25 @@ class SSHConnector(Connector):
         )
         return tools.rsync_copy(cmd)
 
+    def _sftp_path(self, path: PurePath) -> str:
+        """Path for SFTP, where ``C:\\data`` on a Windows server is ``/C:/data``."""
+        return str(path) if self.is_posix else f"/{path.as_posix()}"
+
     def _sftp_put(self, path: Path, to) -> None:
         """Upload to a hidden temporary name, then rename over the final name."""
-        tmp = to.parent / tools.temporary_name(to.name)
-        self.c.put(str(path), remote=str(tmp))
+        tmp = self._sftp_path(to.parent / tools.temporary_name(to.name))
+        final = self._sftp_path(to)
+        self.c.put(str(path), remote=tmp)
         sftp = self.c.sftp()
         try:
-            sftp.posix_rename(str(tmp), str(to))
+            sftp.posix_rename(tmp, final)
         except OSError:
-            # Server without the posix-rename extension (e.g. Windows OpenSSH).
+            # Server without the posix-rename extension.
             try:
-                sftp.remove(str(to))
+                sftp.remove(final)
             except OSError:
                 pass
-            sftp.rename(str(tmp), str(to))
+            sftp.rename(tmp, final)
 
     def move_func(self, path: Path, to: Path, *args, **kwargs) -> bool:
         """Copy one file; readers on the server never see a half-written file.

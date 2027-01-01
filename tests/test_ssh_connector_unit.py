@@ -7,7 +7,7 @@ import pytest
 
 from oeleo import connectors
 from oeleo.connectors import SSHConnector
-from oeleo.errors import OeleoConnectionError
+from oeleo.errors import OeleoConnectionError, OeleoTransferError
 
 
 @pytest.fixture
@@ -172,3 +172,38 @@ def test_server_text_is_read_as_utf8_whatever_this_computer_uses(ssh_env):
     connector = SSHConnector(directory="/remote", use_password=True)
     connector.connect()  # Fabric connects at the first command, so no server is needed
     assert connector.c.config.run.encoding == "utf-8"
+
+
+@pytest.fixture
+def windows_con(ssh_env):
+    c = SSHConnector(directory=r"C:\my data", use_password=True, is_posix=False)
+    c.c = MagicMock()
+    return c
+
+
+def test_windows_server_gets_sftp_paths(windows_con):
+    """Fabric takes C:\\... for a path relative to the home folder."""
+    to = windows_con.directory / "sub" / "a.xyz"
+    assert windows_con.move_func("local/a.xyz", to) is True
+    remote_tmp = windows_con.c.put.call_args.kwargs["remote"]
+    assert remote_tmp.startswith("/C:/my data/sub/")
+    windows_con.c.sftp.return_value.posix_rename.assert_called_once_with(
+        remote_tmp, "/C:/my data/sub/a.xyz"
+    )
+
+
+@pytest.mark.parametrize("checksum", ["900150983cd24fb0d6963f7d28e17f72", "90 01" * 8])
+def test_windows_server_checksum(windows_con, checksum):
+    windows_con.c.run.return_value = _result(
+        stdout=f"MD5-hash av C:\\my data\\a.xyz:\r\n{checksum}\r\nCertUtil: ferdig.\r\n"
+    )
+    result = windows_con.calculate_checksum("a.xyz", algorithm="md5")
+    assert result == checksum.replace(" ", "")
+    command = windows_con.c.run.call_args.args[0]
+    assert command == r'certutil -hashfile "C:\my data\a.xyz" MD5'
+
+
+def test_windows_server_answer_without_checksum(windows_con):
+    windows_con.c.run.return_value = _result(stdout="CertUtil: Access is denied.\r\n")
+    with pytest.raises(OeleoTransferError, match="no checksum"):
+        windows_con.calculate_checksum("a.xyz")

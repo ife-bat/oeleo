@@ -92,6 +92,12 @@ Scripts that use the classes directly:
 - Errors while listing or checking files over SSH were not reported as errors.
 - A failed SSH connection now says why, for example a wrong password or a server
   that does not answer.
+- Copies to an SSH server that runs Windows (`is_posix=False`) always failed.
+  `Worker.check()` does not work with such a server yet.
 - **Quit** in the tray menu did not stop a run in progress.
+- With a tray icon, an error message longer than 256 characters stopped the
+  program, for example when a long destination path could not be reached.
+- The tray menu showed an old status and old run times until it was clicked.
+- The notification "oeleo started" from the tray icon could be lost.
 - `Worker.close()` and `dump_db()` left the database open, so Windows could not move
   or delete it.

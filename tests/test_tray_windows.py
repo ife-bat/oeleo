@@ -226,8 +226,7 @@ def test_menu_shows_the_current_status(tray):
     time.sleep(0.5)
     window = tray.open_menu()
     items = menu_items(window)
-    user32.EndMenu()
-    click(window, "oeleo") if open_menus() else None
+    click(window, "oeleo")  # does nothing, but closes the menu
     assert "Status: sleep" in items
     assert not any(text == "Last run: n/a" for text in items)
     assert [text for text, (_, enabled) in items.items() if enabled] == [
