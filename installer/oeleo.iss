@@ -20,6 +20,9 @@
 #define SecretsFile "{app}\config\secrets.env"
 #define DataDir "{app}\data"
 #define TaskName "oeleo\Run"
+; Name, account and command of the scheduled task, for schtasks /Create and
+; /Change. The quotes are doubled because this goes inside a Parameters: "...".
+#define TaskParams '/TN ""' + TaskName + '"" /RU SYSTEM /TR ""\""{app}\python\python.exe\"" -m oeleo.cli --config \""' + ConfigFile + '\"" run""'
 
 [Setup]
 AppId={{6F2B3C1E-8A4D-4C55-9E21-0E1E5A0B7C42}
@@ -47,7 +50,7 @@ SolidCompression=yes
 WizardStyle=modern
 
 [Tasks]
-Name: "scheduledtask"; Description: "Copy new files every 30 minutes (Windows scheduled task, runs as SYSTEM)"
+Name: "scheduledtask"; Description: "Copy new files every 30 minutes, or as already set on this PC (Windows scheduled task, runs as SYSTEM)"
 Name: "desktopicon"; Description: "Desktop shortcut to the oeleo status page"; Flags: unchecked
 
 [Files]
@@ -84,8 +87,12 @@ Name: "{autodesktop}\oeleo status page"; Filename: "{app}\python\pythonw.exe"; P
 [Run]
 ; secrets.env: readable and writable by SYSTEM and administrators only.
 Filename: "{sys}\icacls.exe"; Parameters: """{#SecretsFile}"" /inheritance:r /grant:r *S-1-5-18:F /grant:r *S-1-5-32-544:F"; Flags: runhidden; StatusMsg: "Setting permissions..."
-; One transfer pass every 30 minutes. The task runs `oeleo run` with the shared settings.
-Filename: "{sys}\schtasks.exe"; Parameters: "/Create /F /TN ""{#TaskName}"" /SC MINUTE /MO 30 /RU SYSTEM /TR ""\""{app}\python\python.exe\"" -m oeleo.cli --config \""{#ConfigFile}\"" run"""; Flags: runhidden; Tasks: scheduledtask; StatusMsg: "Creating scheduled task..."
+; The task runs `oeleo run` (one transfer pass) with the shared settings.
+; Upgrade: /Change updates the command and keeps the schedule set on this PC.
+; First install: /Create with a run every 30 minutes. Keep this order: after
+; /Create the task exists, and /Change would run too.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Change {#TaskParams}"; Flags: runhidden; Tasks: scheduledtask; Check: SystemTaskExists; StatusMsg: "Updating scheduled task..."
+Filename: "{sys}\schtasks.exe"; Parameters: "/Create /F /SC MINUTE /MO 30 {#TaskParams}"; Flags: runhidden; Tasks: scheduledtask; Check: not SystemTaskExists; StatusMsg: "Creating scheduled task..."
 ; Standard users may start (not change) the task: the page's "Run now" button.
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\allow-users-run-task.ps1"""; Flags: runhidden; Tasks: scheduledtask
 Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""{#ConfigFile}"" --run-task ""{#TaskName}"""; WorkingDir: "{#ConfigDir}"; Description: "Open the oeleo status page to check the settings"; Flags: postinstall nowait skipifsilent unchecked runasoriginaluser; Tasks: scheduledtask
@@ -95,6 +102,28 @@ Filename: "{app}\python\pythonw.exe"; Parameters: "-m oeleo_app.main --config ""
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /F /TN ""{#TaskName}"""; Flags: runhidden; RunOnceId: "DeleteOeleoTask"
 
 [Code]
+// True if the scheduled task is there and runs as SYSTEM, so that an upgrade
+// can keep it. Only administrators can make such a task. One that runs as
+// another user may have been made by that user, and is replaced instead.
+function SystemTaskExists: Boolean;
+var
+  Service, Task: Variant;
+  User: String;
+begin
+  Result := False;
+  try
+    Service := CreateOleObject('Schedule.Service');
+    Service.Connect;
+    Task := Service.GetFolder('\').GetTask('{#TaskName}');
+    User := Task.Definition.Principal.UserId;
+    Result := (CompareText(User, 'SYSTEM') = 0) or
+      (CompareText(User, 'NT AUTHORITY\SYSTEM') = 0) or (User = 'S-1-5-18');
+    Log('Scheduled task {#TaskName} runs as ' + User);
+  except
+    Log('No scheduled task {#TaskName} to keep: ' + GetExceptionMessage);
+  end;
+end;
+
 // The install folder must be the protected Program Files folder: the SYSTEM
 // task runs Python and reads settings from it. /DIR= on the command line can
 // still change it even with the folder page hidden, so check it here.
