@@ -48,7 +48,7 @@ Config is via **environment variables** / `.env` (see `.env_example` and README)
 
 - **Static version (uv):** `[project] version` lives in `pyproject.toml`.
 - Bump with `uv version --bump <level>` before the release commit when closing a release-oriented issue.
-- Changelog: `HISTORY.md`. Publish by hand, see `docs/development.md`; keep PyPI tokens out of the repo.
+- Changelog: `HISTORY.md`. A `v*` tag publishes through `release.yml` after approval, see `docs/development.md`; keep PyPI tokens out of the repo.
 
 ## Entry points
 

@@ -1,0 +1,90 @@
+name: Publish to PyPI
+
+# Pushing a tag such as v0.11.0 builds oeleo and then waits for approval before
+# uploading it. Pull requests only run the build. The Windows installer is built
+# from the same tag in installer.yml; check that run before approving.
+# Setup and release steps: docs/development.md, "Publish a release".
+#
+# PyPI trusts exactly this file name and the environment name "pypi". Changing
+# either one breaks publishing until it is also changed on PyPI.
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "oeleo/**"
+      - "pyproject.toml"
+      - "README.md"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
+
+# Actions are pinned to commits because this workflow can publish. Dependabot
+# updates the pins and the version comments.
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the tag check needs the history of main
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false # nothing from other runs in a release build
+
+      - name: Check that the tag is the package version and is on main
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(uv version --short)"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in pyproject.toml"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The tagged commit is not on main"
+            exit 1
+          fi
+
+      - name: Build
+        run: uv build
+
+      - name: Check the package description
+        run: uvx twine check --strict dist/*
+
+      - name: Install the wheel and start oeleo
+        run: |
+          installed="$(uv run --isolated --no-project --python 3.12 --with dist/*.whl oeleo version)"
+          echo "$installed"
+          test "$installed" = "oeleo $(uv version --short)"
+
+      - name: Upload packages for the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pypi-packages
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    # Kept apart from the build, so that only this job can get a PyPI token.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: # its required reviewer is what makes this job wait
+      name: pypi
+      url: https://pypi.org/project/oeleo/
+    permissions:
+      id-token: write # trusted publishing: a short-lived token, no stored secret
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pypi-packages
+          path: dist/
+
+      - name: Upload to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

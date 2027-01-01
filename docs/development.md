@@ -46,12 +46,73 @@ Every Markdown file under `docs/` is published, even if it is not in `nav`. Keep
 
 ## Publish a release
 
-No workflow uploads to PyPI, so publishing is done by hand:
+Pushing a version tag starts two workflows: `release.yml` builds the package and
+waits for approval before uploading it to PyPI, and `installer.yml` builds and
+tests the Windows installer (kept as an artifact of the run, not published).
+Do the [one-time setup](#one-time-setup-for-publishing) before the first release
+this way.
 
 1. In a pull request, set the version with `uv version --bump minor` (or `patch`),
    and move the notes in `HISTORY.md` from `Unreleased` to the new version. The
-   date there must be the day you publish.
-2. When it is merged, build from a clean and updated `main`:
+   date there must be the day you publish, so merge, tag and approve on that day.
+2. When it is merged and the tests on `main` are green, tag that commit:
+
+    ```bash
+    git switch main
+    git pull --ff-only
+    git tag "v$(uv version --short)"
+    git push origin "v$(uv version --short)"
+    ```
+
+3. On the [Actions page](https://github.com/ife-bat/oeleo/actions), wait until
+   *Windows installer* is green for the tag. The two workflows do not wait for
+   each other, so this check is yours.
+4. Open the *Publish to PyPI* run, select *Review deployments*, tick `pypi` and
+   select *Approve and deploy*. A version number can never be uploaded to PyPI
+   twice, so select *Reject* if anything looks wrong. Nothing is uploaded then.
+5. Check the package from PyPI in an empty environment:
+
+    ```bash
+    uvx --refresh --python 3.13 oeleo version
+    ```
+
+The build stops if the tag differs from the version in `pyproject.toml`, or if
+the tagged commit is not on `main`.
+
+### One-time setup for publishing
+
+Do step 1 before step 2. If the `pypi` environment does not exist when the
+workflow runs, GitHub creates it without a reviewer, and nothing waits for
+approval.
+
+1. **GitHub** (needs admin access): open
+   [Settings → Environments](https://github.com/ife-bat/oeleo/settings/environments),
+   select *New environment* and name it `pypi`. Then:
+    - Tick *Required reviewers*, add yourself, and leave *Prevent self-review*
+      off. With it on, you cannot approve a release that you tagged yourself.
+    - Untick *Allow administrators to bypass configured protection rules*.
+    - Select *Save protection rules*.
+    - Under *Deployment branches and tags*, choose *Selected branches and tags*
+      and add a rule with ref type *Tag* and pattern `v*`.
+2. **PyPI**: open
+   [the publishing settings for oeleo](https://pypi.org/manage/project/oeleo/settings/publishing/)
+   and add a GitHub publisher:
+
+    | Field | Value |
+    |-------|-------|
+    | Owner | `ife-bat` |
+    | Repository name | `oeleo` |
+    | Workflow name | `release.yml` |
+    | Environment name | `pypi` |
+
+3. After the first release this way, delete the old API token for oeleo in the
+   [PyPI account settings](https://pypi.org/manage/account/).
+
+### Publish by hand
+
+This still works, for example for 0.10.0 or if GitHub Actions is down.
+
+1. Build from a clean and updated `main`:
 
     ```bash
     git switch main
@@ -61,26 +122,15 @@ No workflow uploads to PyPI, so publishing is done by hand:
     uvx twine check --strict dist/*
     ```
 
-3. Publish. A version number can never be uploaded to PyPI twice, so check the
-   file names in `dist/` first.
+2. Check the file names in `dist/`, then publish:
 
     ```bash
     uv publish                  # asks for a user name: __token__, then the PyPI token
     ```
 
-4. Check the package from PyPI in an empty environment:
-
-    ```bash
-    uvx --refresh --python 3.13 oeleo version
-    ```
-
-5. Tag the commit. A tag that starts with `v` also builds the Windows installer
-   (kept as an artifact of the workflow run, not published).
-
-    ```bash
-    git tag v0.10.0             # the version you published
-    git push origin v0.10.0
-    ```
+3. Check the package from PyPI as in step 5 above, and tag the commit as in
+   step 2 above. If the tag also starts *Publish to PyPI*, reject that run: the
+   version is already uploaded.
 
 ### Development lead
 
