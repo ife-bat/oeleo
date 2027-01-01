@@ -20,7 +20,18 @@ from oeleo.utils import get_log_path
 # used for same_line reporting in Reporter.report
 NOT_LOGGED = ["\n", "\r", "\r\n", "", " ", " .", ".", "-", "o", "v", "!"]
 
+# The longest texts that Windows takes for a tray icon. pystray fails on longer ones.
+MAX_NOTIFICATION_LENGTH = 255
+MAX_TOOLTIP_LENGTH = 127
+
+WM_RBUTTONUP = 0x0205  # Windows' message for a right-click
+
 log = logging.getLogger("oeleo")
+
+
+def shorten(text: str, max_length: int) -> str:
+    """Cut a text that is too long, and show that with an ellipsis."""
+    return text if len(text) <= max_length else text[: max_length - 1] + "…"
 
 
 def create_icon(width, height, color1, color2):
@@ -44,6 +55,23 @@ def create_icon(width, height, color1, color2):
     )
 
     return image
+
+
+def _icon_class():
+    """pystray's icon, with a menu that is up to date when it opens on Windows.
+
+    pystray only rebuilds the menu after a click in it, so the status and the run
+    times would be old. Rebuilding it from another thread can destroy an open menu.
+    """
+    import pystray
+
+    class TrayIcon(pystray.Icon):
+        def _on_notify(self, wparam, lparam):  # called by pystray on Windows only
+            if lparam == WM_RBUTTONUP:
+                self.update_menu()
+            super()._on_notify(wparam, lparam)
+
+    return TrayIcon
 
 
 class NullProgress:
@@ -193,18 +221,22 @@ class LogAndTrayReporter(ReporterBase):
         self.notify("Force run requested", title="oeleo")
 
     def _update_icon(self):
+        """Keep the icon and its tooltip up to date (runs in a thread)."""
+        shown_image = None
         # close() clears self.icon while this thread runs, so use one reference.
         while (icon := self.icon) is not None:
-            icon.icon = (
-                self.icon_image.get(self.status_message) or self.icon_image["oeleo"]
-            )
-            status = self.status_message or "idle"
-            if self.last_status_at is not None:
-                status_time = self._format_time(self.last_status_at)
-                icon.title = f"oeleo - {status} ({status_time})"
-            else:
-                icon.title = f"oeleo - {status}"
+            # Only send a new image: pystray writes each one to a temporary file.
+            image = self.icon_image.get(self.status_message) or self.icon_image["oeleo"]
+            if image is not shown_image:
+                icon.icon = shown_image = image
+            icon.title = shorten(self._tooltip(), MAX_TOOLTIP_LENGTH)
             time.sleep(0.1)
+
+    def _tooltip(self) -> str:
+        status = self.status_message or "idle"
+        if self.last_status_at is None:
+            return f"oeleo - {status}"
+        return f"oeleo - {status} ({self._format_time(self.last_status_at)})"
 
     def _make_all_icons(self):
         self.icon_image = {
@@ -230,7 +262,7 @@ class LogAndTrayReporter(ReporterBase):
         except ImportError:
             self.icon = None
             return
-        self.icon = pystray.Icon(
+        self.icon = _icon_class()(
             name,
             self.icon_image["oeleo"],
             menu=pystray.Menu(
@@ -262,9 +294,19 @@ class LogAndTrayReporter(ReporterBase):
         self.icon_thread = Thread(target=self.icon.run)
         self.icon_thread.daemon = True
         self.icon_thread.start()
+        self._wait_until_visible()
         self.icon_update_thread = Thread(target=self._update_icon)
         self.icon_update_thread.daemon = True
         self.icon_update_thread.start()
+
+    def _wait_until_visible(self, timeout: float = 5.0):
+        """Wait for the icon, since Windows drops notifications sent before that."""
+        end = time.monotonic() + timeout
+        while not self.icon.visible and time.monotonic() < end:
+            if not self.icon_thread.is_alive():
+                log.warning("The tray icon could not be shown")
+                return
+            time.sleep(0.01)
 
     def _format_time(self, value: datetime) -> str:
         return value.strftime("%Y-%m-%d %H:%M:%S")
@@ -297,7 +339,7 @@ class LogAndTrayReporter(ReporterBase):
 
     def notify(self, status, title=None):
         if self.icon is not None:
-            self.icon.notify(status)
+            self.icon.notify(shorten(str(status), MAX_NOTIFICATION_LENGTH))
             time.sleep(0.1)
 
     def status(self, status: str):

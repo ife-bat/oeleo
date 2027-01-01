@@ -865,7 +865,8 @@ def ssh_worker(
         use_password: True for password login (OELEO_PASSWORD), False for key-pair
             login (OELEO_KEY_FILENAME). None (default): key-pair if
             OELEO_KEY_FILENAME is set, else password if OELEO_PASSWORD is set.
-        is_posix: make external path (base_directory_to) a PurePosixPath.
+        is_posix: False if the server runs Windows. Then `run` works, but not
+            `check`, and the server must use cmd.exe as its SSH shell (the default).
         reporter: reporter to use. If None, a default reporter will be used.
         include_subdirs: include subdirectories when filtering local files.
         external_subdirs: include subdirectories when filtering remote files.

@@ -126,6 +126,13 @@ CI also runs the SSH tests on Windows, against an SSH server in WSL
 (`tests/docker/wsl-ssh-server.sh`, see the `ssh-windows` job). The rsync test is
 left out there, because Windows has no rsync of its own.
 
+### To a Windows server
+
+`tests/test_ssh_windows_server.py` needs a server that runs Windows, and is skipped
+unless `OELEO_WINDOWS_SSH_DIR` is a folder there. The `ssh-windows-server` job in CI
+starts one on the runner with `tests/windows-ssh-server.ps1`. Do not run that script
+on your own PC: it makes a user and replaces the settings of the OpenSSH server.
+
 ### Useful Docker commands
 
 ```bash
@@ -148,4 +155,13 @@ docker rm -f oeleo-ssh
 
 # Stop and remove via compose
 docker compose down
+```
+
+## Tray icon tests
+
+`tests/test_tray_windows.py` shows the real icon on Windows, and clicks in its menu
+with the mouse. Do not touch the mouse while it runs:
+
+```bash
+uv run --extra tray pytest tests/test_tray_windows.py
 ```

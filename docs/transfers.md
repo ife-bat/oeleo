@@ -57,7 +57,7 @@ The program in use is logged at the start of a run (`SSHConnector copy tool: rsy
 
 ### Verification
 
-With `verify=True` (default), after each copy oeleo checksums the file on the destination (local hash, `sha256sum` on an SSH server, a download for SharePoint) and only records the file as done if it matches. A failed verification is reported, `oeleo run` ends with [exit code 5](usage.md#exit-codes), and the file is tried again on the next run. For SharePoint this means each file is downloaded once after upload; set `verify=False` if that is too costly.
+With `verify=True` (default), after each copy oeleo checksums the file on the destination (local hash, `sha256sum` on an SSH server (`certutil` if it runs Windows), a download for SharePoint) and only records the file as done if it matches. A failed verification is reported, `oeleo run` ends with [exit code 5](usage.md#exit-codes), and the file is tried again on the next run. For SharePoint this means each file is downloaded once after upload; set `verify=False` if that is too costly.
 
 ### Hash algorithm
 

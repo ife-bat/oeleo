@@ -1,6 +1,8 @@
 import getpass
+import hashlib
 import logging
 import os
+import re
 import shlex
 import sys
 import time
@@ -526,15 +528,46 @@ class SSHConnector(Connector):
             return []
         return [line for line in stdout.split("\n") if line]
 
+    def _is_empty(self, path: PurePath) -> bool:
+        return self.c.sftp().stat(self._sftp_path(path)).st_size == 0
+
+    def _parse_checksum(self, output: str, algorithm: str) -> str | None:
+        """Find the checksum in what ``<algorithm>sum`` or ``certutil`` printed."""
+        if self.is_posix:
+            parts = output.split()
+            return parts[0] if parts else None
+        # certutil prints text in the server's language around the line with the
+        # checksum. Older versions put spaces between the bytes.
+        length = hashlib.new(algorithm).digest_size * 2
+        for line in output.splitlines():
+            checksum = line.replace(" ", "").lower()
+            if re.fullmatch(rf"[0-9a-f]{{{length}}}", checksum):
+                return checksum
+        return None
+
     def calculate_checksum(self, f, hide=True, algorithm: str | None = None):
-        """Hash a remote file with the server's ``<algorithm>sum`` (e.g. sha256sum)."""
+        """Hash a file on the server.
+
+        ``f`` is a path in the destination folder, with or without that folder.
+        Uses ``<algorithm>sum`` (e.g. sha256sum), or ``certutil`` on Windows.
+        """
         if self.c is None:  # make this as a decorator ("@connected")
             log.debug("Connecting ...")
             self.connect()
 
         algorithm = resolve_hash_algorithm(algorithm)
-        cmd = f"{algorithm}sum {self._remote_shell_token(self.directory / f)}"
+        full_path = type(self.directory)(f)
+        # Also for a folder relative to the home folder, which must not be added twice.
+        if not full_path.is_relative_to(self.directory):
+            full_path = self.directory / f
+        path = self._remote_shell_token(full_path)
+        if self.is_posix:
+            cmd = f"{algorithm}sum {path}"
+        else:
+            cmd = f"certutil -hashfile {path} {algorithm.upper()}"
         try:
+            if not self.is_posix and self._is_empty(full_path):
+                return hashlib.new(algorithm).hexdigest()  # certutil refuses these
             result = self.c.run(cmd, hide=hide, in_stream=False)
         except OeleoTransferError:
             raise
@@ -545,12 +578,12 @@ class SSHConnector(Connector):
         if not result.ok:
             raise OeleoTransferError(f"Failed to calculate checksum for {f}")
 
-        parts = (result.stdout or "").strip().split()
-        if not parts:
+        checksum = self._parse_checksum(result.stdout or "", algorithm)
+        if checksum is None:
             raise OeleoTransferError(
-                f"Failed to calculate checksum for {f}: empty output"
+                f"Failed to calculate checksum for {f}: empty output or no checksum in it"
             )
-        return parts[0]
+        return checksum
 
     def _ensure_remote_dir(self, remote_dir: Path) -> None:
         if self.c is None:
@@ -630,26 +663,50 @@ class SSHConnector(Connector):
         )
         return tools.rsync_copy(cmd)
 
+    def _is_safe_windows_destination(self, to: PurePath) -> bool:
+        """False if a file name from Linux or macOS leads out of the folder.
+
+        There, a file can be called ``..\\..\\x`` or ``D:x``, which Windows reads as
+        another path. ``name:x`` would be written to a hidden stream of ``name``.
+        Windows also drops dots and spaces at the end, so ``.. `` can become ``..``.
+        """
+        if not to.is_relative_to(self.directory):
+            return False
+        parts = to.relative_to(self.directory).parts
+        return not any(part != part.rstrip(". ") or ":" in part for part in parts)
+
+    def _sftp_path(self, path: PurePath) -> str:
+        """Path for SFTP, where ``C:\\data`` on a Windows server is ``/C:/data``."""
+        if self.is_posix:
+            return str(path)
+        has_drive_letter = path.drive.endswith(":")
+        return f"/{path.as_posix()}" if has_drive_letter else path.as_posix()
+
     def _sftp_put(self, path: Path, to) -> None:
         """Upload to a hidden temporary name, then rename over the final name."""
-        tmp = to.parent / tools.temporary_name(to.name)
-        self.c.put(str(path), remote=str(tmp))
+        tmp = self._sftp_path(to.parent / tools.temporary_name(to.name))
+        final = self._sftp_path(to)
+        self.c.put(str(path), remote=tmp)
         sftp = self.c.sftp()
         try:
-            sftp.posix_rename(str(tmp), str(to))
+            sftp.posix_rename(tmp, final)
         except OSError:
-            # Server without the posix-rename extension (e.g. Windows OpenSSH).
+            # Server without the posix-rename extension.
             try:
-                sftp.remove(str(to))
+                sftp.remove(final)
             except OSError:
                 pass
-            sftp.rename(str(tmp), str(to))
+            sftp.rename(tmp, final)
 
     def move_func(self, path: Path, to: Path, *args, **kwargs) -> bool:
         """Copy one file; readers on the server never see a half-written file.
 
         With rsync, unchanged parts of an existing remote file are not sent again.
         """
+        if not self.is_posix and not self._is_safe_windows_destination(to):
+            log.error(f"Not copying {path}: {to} is not a file in {self.directory}")
+            return False
+
         exceptions = []
         if self.c is None:  # make this as a decorator ("@connected")
             log.debug("Connecting ...")

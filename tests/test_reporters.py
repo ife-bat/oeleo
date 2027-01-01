@@ -63,6 +63,7 @@ def tray():
     fake_pystray = MagicMock()
     with (
         patch.dict(sys.modules, {"pystray": fake_pystray, "PIL": MagicMock()}),
+        patch.object(reporters, "_icon_class", return_value=fake_pystray.Icon),
         patch.object(reporters, "Thread", MagicMock()),
         patch.object(reporters.time, "sleep"),
     ):
@@ -166,3 +167,19 @@ def test_tray_icon_updates_stop_when_the_icon_is_closed(tray):
         r._update_icon()  # returns instead of raising AttributeError
 
     assert len(updates) == 1
+
+
+def test_tray_notification_is_cut_to_what_windows_takes(tray):
+    r, icon = tray
+    r.notify("x" * 300)
+    text = icon.notify.call_args.args[0]
+    assert len(text) == 255
+    assert text.endswith("x…")
+
+
+def test_tray_does_not_wait_for_an_icon_that_failed(tray, caplog):
+    r, icon = tray
+    icon.visible = False
+    r.icon_thread.is_alive.return_value = False
+    r._wait_until_visible()
+    assert "could not be shown" in caplog.text

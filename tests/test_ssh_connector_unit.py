@@ -1,13 +1,13 @@
 """SSHConnector behaviour with a fake Fabric connection (no SSH server needed)."""
 
-from pathlib import PurePosixPath
+from pathlib import PurePosixPath, PureWindowsPath
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from oeleo import connectors
 from oeleo.connectors import SSHConnector
-from oeleo.errors import OeleoConnectionError
+from oeleo.errors import OeleoConnectionError, OeleoTransferError
 
 
 @pytest.fixture
@@ -172,3 +172,79 @@ def test_server_text_is_read_as_utf8_whatever_this_computer_uses(ssh_env):
     connector = SSHConnector(directory="/remote", use_password=True)
     connector.connect()  # Fabric connects at the first command, so no server is needed
     assert connector.c.config.run.encoding == "utf-8"
+
+
+@pytest.fixture
+def windows_con(ssh_env):
+    c = SSHConnector(directory=r"C:\my data", use_password=True, is_posix=False)
+    c.c = MagicMock()
+    return c
+
+
+def test_windows_server_gets_sftp_paths(windows_con):
+    """Fabric takes C:\\... for a path relative to the home folder."""
+    to = windows_con.directory / "sub" / "a.xyz"
+    assert windows_con.move_func("local/a.xyz", to) is True
+    remote_tmp = windows_con.c.put.call_args.kwargs["remote"]
+    assert remote_tmp.startswith("/C:/my data/sub/")
+    windows_con.c.sftp.return_value.posix_rename.assert_called_once_with(
+        remote_tmp, "/C:/my data/sub/a.xyz"
+    )
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        (r"C:\data\a.xyz", "/C:/data/a.xyz"),
+        (r"data\a.xyz", "data/a.xyz"),  # relative to the home folder, as in commands
+        (r"\\server\share\a.xyz", "//server/share/a.xyz"),
+    ],
+)
+def test_windows_server_sftp_path_forms(windows_con, path, expected):
+    assert windows_con._sftp_path(PureWindowsPath(path)) == expected
+
+
+@pytest.mark.parametrize("checksum", ["900150983cd24fb0d6963f7d28e17f72", "90 01" * 8])
+def test_windows_server_checksum(windows_con, checksum):
+    windows_con.c.run.return_value = _result(
+        stdout=f"MD5-hash av C:\\my data\\a.xyz:\r\n{checksum}\r\nCertUtil: ferdig.\r\n"
+    )
+    result = windows_con.calculate_checksum("a.xyz", algorithm="md5")
+    assert result == checksum.replace(" ", "")
+    command = windows_con.c.run.call_args.args[0]
+    assert command == r'certutil -hashfile "C:\my data\a.xyz" MD5'
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        r"..\..\evil.xyz",
+        r"C:\evil.xyz",
+        "D:evil.xyz",
+        "a.xyz:evil",
+        r".. \evil.xyz",
+        "a.xyz.",
+    ],
+)
+def test_windows_server_refuses_names_that_lead_to_another_folder(windows_con, name):
+    """Linux allows these file names, but on Windows they are paths."""
+    source = PurePosixPath("/data") / name
+    assert windows_con.move_func(source, windows_con.directory / name) is False
+    windows_con.c.put.assert_not_called()
+    windows_con.c.run.assert_not_called()
+
+
+def test_windows_server_answer_without_checksum(windows_con):
+    windows_con.c.run.return_value = _result(stdout="CertUtil: Access is denied.\r\n")
+    with pytest.raises(OeleoTransferError, match="no checksum"):
+        windows_con.calculate_checksum("a.xyz")
+
+
+@pytest.mark.parametrize("directory", ["data", "/data"])
+@pytest.mark.parametrize("with_directory", [True, False])
+def test_checksum_path_has_the_folder_once(ssh_env, directory, with_directory):
+    c = SSHConnector(directory=directory, use_password=True)
+    c.c = MagicMock()
+    c.c.run.return_value = _result(stdout="abc123  a.xyz")
+    c.calculate_checksum(c.directory / "a.xyz" if with_directory else "a.xyz")
+    assert c.c.run.call_args.args[0] == f"sha256sum {directory}/a.xyz"
