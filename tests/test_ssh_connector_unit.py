@@ -1,6 +1,6 @@
 """SSHConnector behaviour with a fake Fabric connection (no SSH server needed)."""
 
-from pathlib import PurePosixPath
+from pathlib import PurePosixPath, PureWindowsPath
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -190,6 +190,18 @@ def test_windows_server_gets_sftp_paths(windows_con):
     windows_con.c.sftp.return_value.posix_rename.assert_called_once_with(
         remote_tmp, "/C:/my data/sub/a.xyz"
     )
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        (r"C:\data\a.xyz", "/C:/data/a.xyz"),
+        (r"data\a.xyz", "data/a.xyz"),  # relative to the home folder, as in commands
+        (r"\\server\share\a.xyz", "//server/share/a.xyz"),
+    ],
+)
+def test_windows_server_sftp_path_forms(windows_con, path, expected):
+    assert windows_con._sftp_path(PureWindowsPath(path)) == expected
 
 
 @pytest.mark.parametrize("checksum", ["900150983cd24fb0d6963f7d28e17f72", "90 01" * 8])

@@ -104,6 +104,24 @@ def test_copy_and_checksum(connector, remote_dir, tmp_path, name):
     assert connector.calculate_checksum(name) == calculate_checksum(local_file)
 
 
+def test_copy_to_a_folder_below_the_home_folder(tmp_path):
+    local_file = tmp_path / "data.res"
+    local_file.write_text("cell")
+    name = f"oeleo-{uuid.uuid4().hex}"
+    connector = _connector(name)
+    try:
+        connector.create_directory()
+        assert connector.move_func(local_file, connector.directory / "data.res")
+        listing = connector.c.run(f"dir /b {name}", hide=True, in_stream=False)
+        assert listing.stdout.split() == ["data.res"]
+        assert connector.calculate_checksum("data.res") == calculate_checksum(
+            local_file
+        )
+        connector.c.run(f"rmdir /s /q {name}", hide=True, in_stream=False)
+    finally:
+        connector.close()
+
+
 def test_copy_replaces_an_older_file(connector, remote_dir, tmp_path):
     local_file = tmp_path / "data.res"
     for content in (b"first version", b"second"):

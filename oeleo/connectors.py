@@ -660,7 +660,10 @@ class SSHConnector(Connector):
 
     def _sftp_path(self, path: PurePath) -> str:
         """Path for SFTP, where ``C:\\data`` on a Windows server is ``/C:/data``."""
-        return str(path) if self.is_posix else f"/{path.as_posix()}"
+        if self.is_posix:
+            return str(path)
+        has_drive_letter = path.drive.endswith(":")
+        return f"/{path.as_posix()}" if has_drive_letter else path.as_posix()
 
     def _sftp_put(self, path: Path, to) -> None:
         """Upload to a hidden temporary name, then rename over the final name."""
