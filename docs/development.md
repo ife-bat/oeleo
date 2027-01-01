@@ -49,7 +49,8 @@ Every Markdown file under `docs/` is published, even if it is not in `nav`. Keep
 No workflow uploads to PyPI, so publishing is done by hand:
 
 1. In a pull request, set the version with `uv version --bump minor` (or `patch`),
-   and move the notes in `HISTORY.md` from `Unreleased` to the new version.
+   and move the notes in `HISTORY.md` from `Unreleased` to the new version. The
+   date there must be the day you publish.
 2. When it is merged, build from a clean and updated `main`:
 
     ```bash

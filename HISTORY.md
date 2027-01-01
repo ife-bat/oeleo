@@ -5,7 +5,7 @@ The status page (`oeleo-app`) and the Windows installer are not on PyPI.
 
 ## [Unreleased]
 
-## [0.10.0] - 2026-12-30
+## [0.10.0] - 2027-01-01
 
 The first release on PyPI since 0.7.0. Versions 0.8.0 and 0.9.0 were only used
 in the repository and in the Windows installer, so their changes are listed here.
@@ -32,7 +32,9 @@ From this release a dry run copies nothing and lists what would be copied.
   behaviour.
 
 The database from 0.7.0 is upgraded the first time it is opened, and unchanged
-files are not copied again. Keep a copy of it if you may want to go back.
+files are not copied again. The exception is files with the same name in different
+subfolders: they shared one row in 0.7.0, so they may be copied once more. Keep a
+copy of the database if you may want to go back.
 
 Scripts that use the classes directly:
 
@@ -85,6 +87,8 @@ Scripts that use the classes directly:
   all missing and invalid settings at once.
 - `OELEO_PASSWORD` was required also for SSH login with a key file.
 - SSH paths with spaces or special characters.
+- Names with letters such as å and ø were read wrongly from an SSH server on Windows,
+  so `Worker.check()` reported those files as missing on the server.
 - Errors while listing or checking files over SSH were not reported as errors.
 - A failed SSH connection now says why, for example a wrong password or a server
   that does not answer.

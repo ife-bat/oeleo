@@ -30,6 +30,17 @@ FabricRunResult = Any
 Hash = str
 
 
+def _fabric_config():
+    """Fabric settings for SSH: text from the server is UTF-8.
+
+    Fabric uses this computer's encoding by default. On Windows that is not UTF-8,
+    so names with letters such as å and ø in a file list would come out wrong.
+    """
+    from fabric import Config
+
+    return Config(overrides={"run": {"encoding": "utf-8"}})
+
+
 def _fabric_connection_class():
     """Import Fabric only when an SSH connection is made (optional dependency)."""
     try:
@@ -332,7 +343,11 @@ class SSHConnector(Connector):
             connect_kwargs = {"key_filename": [key_filename]}
         connection_class = _fabric_connection_class()
         self.c = connection_class(
-            host=self.host, user=self.username, connect_kwargs=connect_kwargs
+            host=self.host,
+            user=self.username,
+            connect_kwargs=connect_kwargs,
+            # A Windows server answers in its own code page, which is not known here.
+            config=_fabric_config() if self.is_posix else None,
         )
 
     def reconnect(self, **kwargs) -> None:
