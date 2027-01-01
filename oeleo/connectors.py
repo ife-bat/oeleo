@@ -668,11 +668,12 @@ class SSHConnector(Connector):
 
         There, a file can be called ``..\\..\\x`` or ``D:x``, which Windows reads as
         another path. ``name:x`` would be written to a hidden stream of ``name``.
+        Windows also drops dots and spaces at the end, so ``.. `` can become ``..``.
         """
         if not to.is_relative_to(self.directory):
             return False
         parts = to.relative_to(self.directory).parts
-        return not any(part == ".." or ":" in part for part in parts)
+        return not any(part != part.rstrip(". ") or ":" in part for part in parts)
 
     def _sftp_path(self, path: PurePath) -> str:
         """Path for SFTP, where ``C:\\data`` on a Windows server is ``/C:/data``."""

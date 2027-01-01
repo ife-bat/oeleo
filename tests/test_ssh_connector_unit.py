@@ -216,7 +216,15 @@ def test_windows_server_checksum(windows_con, checksum):
 
 
 @pytest.mark.parametrize(
-    "name", [r"..\..\evil.xyz", r"C:\evil.xyz", "D:evil.xyz", "a.xyz:evil"]
+    "name",
+    [
+        r"..\..\evil.xyz",
+        r"C:\evil.xyz",
+        "D:evil.xyz",
+        "a.xyz:evil",
+        r".. \evil.xyz",
+        "a.xyz.",
+    ],
 )
 def test_windows_server_refuses_names_that_lead_to_another_folder(windows_con, name):
     """Linux allows these file names, but on Windows they are paths."""
