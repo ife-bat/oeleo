@@ -548,6 +548,7 @@ class SSHConnector(Connector):
     def calculate_checksum(self, f, hide=True, algorithm: str | None = None):
         """Hash a file on the server.
 
+        ``f`` is a path in the destination folder, with or without that folder.
         Uses ``<algorithm>sum`` (e.g. sha256sum), or ``certutil`` on Windows.
         """
         if self.c is None:  # make this as a decorator ("@connected")
@@ -555,13 +556,17 @@ class SSHConnector(Connector):
             self.connect()
 
         algorithm = resolve_hash_algorithm(algorithm)
-        path = self._remote_shell_token(self.directory / f)
+        full_path = type(self.directory)(f)
+        # Also for a folder relative to the home folder, which must not be added twice.
+        if not full_path.is_relative_to(self.directory):
+            full_path = self.directory / f
+        path = self._remote_shell_token(full_path)
         if self.is_posix:
             cmd = f"{algorithm}sum {path}"
         else:
             cmd = f"certutil -hashfile {path} {algorithm.upper()}"
         try:
-            if not self.is_posix and self._is_empty(self.directory / f):
+            if not self.is_posix and self._is_empty(full_path):
                 return hashlib.new(algorithm).hexdigest()  # certutil refuses these
             result = self.c.run(cmd, hide=hide, in_stream=False)
         except OeleoTransferError:

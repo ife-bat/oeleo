@@ -230,3 +230,13 @@ def test_windows_server_answer_without_checksum(windows_con):
     windows_con.c.run.return_value = _result(stdout="CertUtil: Access is denied.\r\n")
     with pytest.raises(OeleoTransferError, match="no checksum"):
         windows_con.calculate_checksum("a.xyz")
+
+
+@pytest.mark.parametrize("directory", ["data", "/data"])
+@pytest.mark.parametrize("with_directory", [True, False])
+def test_checksum_path_has_the_folder_once(ssh_env, directory, with_directory):
+    c = SSHConnector(directory=directory, use_password=True)
+    c.c = MagicMock()
+    c.c.run.return_value = _result(stdout="abc123  a.xyz")
+    c.calculate_checksum(c.directory / "a.xyz" if with_directory else "a.xyz")
+    assert c.c.run.call_args.args[0] == f"sha256sum {directory}/a.xyz"

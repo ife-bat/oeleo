@@ -114,9 +114,10 @@ def test_copy_to_a_folder_below_the_home_folder(tmp_path):
         assert connector.move_func(local_file, connector.directory / "data.res")
         listing = connector.c.run(f"dir /b {name}", hide=True, in_stream=False)
         assert listing.stdout.split() == ["data.res"]
-        assert connector.calculate_checksum("data.res") == calculate_checksum(
-            local_file
-        )
+        checksum = calculate_checksum(local_file)
+        assert connector.calculate_checksum("data.res") == checksum
+        full_path = connector.directory / "data.res"  # as the worker asks for it
+        assert connector.calculate_checksum(full_path) == checksum
         connector.c.run(f"rmdir /s /q {name}", hide=True, in_stream=False)
     finally:
         connector.close()

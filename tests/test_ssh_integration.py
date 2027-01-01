@@ -279,3 +279,33 @@ def test_ssh_wrong_password_is_named_as_the_reason(ssh_remote_dir, monkeypatch):
             connector.ensure_connection()
     finally:
         connector.close()
+
+
+@pytest.mark.ssh
+def test_ssh_worker_with_a_folder_below_the_home_folder(ssh_remote_dir, tmp_path):
+    """OELEO_BASE_DIR_TO can be relative; the copy must still pass verification."""
+    from oeleo.workers import ssh_worker
+
+    src = tmp_path / "from"
+    src.mkdir()
+    (src / "data.res").write_text("cell")
+    connector = SSHConnector(directory=ssh_remote_dir, use_password=True)
+    connector.connect()
+    try:
+        home = connector.c.run("pwd", hide=True, in_stream=False).stdout.strip()
+    finally:
+        connector.close()
+    relative = os.path.relpath(ssh_remote_dir, home).replace(os.sep, "/")
+    worker = ssh_worker(
+        db_name=":memory:",
+        base_directory_from=src,
+        base_directory_to=f"{relative}/below-home",
+        extension=".res",
+        use_password=True,
+    )
+    worker.connect_to_db()
+    try:
+        worker.filter_local()
+        assert worker.run() == []
+    finally:
+        worker.close()
