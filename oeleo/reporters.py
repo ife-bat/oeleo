@@ -24,6 +24,8 @@ NOT_LOGGED = ["\n", "\r", "\r\n", "", " ", " .", ".", "-", "o", "v", "!"]
 MAX_NOTIFICATION_LENGTH = 255
 MAX_TOOLTIP_LENGTH = 127
 
+WM_RBUTTONUP = 0x0205  # Windows' message for a right-click
+
 log = logging.getLogger("oeleo")
 
 
@@ -53,6 +55,23 @@ def create_icon(width, height, color1, color2):
     )
 
     return image
+
+
+def _icon_class():
+    """pystray's icon, with a menu that is up to date when it opens on Windows.
+
+    pystray only rebuilds the menu after a click in it, so the status and the run
+    times would be old. Rebuilding it from another thread can destroy an open menu.
+    """
+    import pystray
+
+    class TrayIcon(pystray.Icon):
+        def _on_notify(self, wparam, lparam):  # called by pystray on Windows only
+            if lparam == WM_RBUTTONUP:
+                self.update_menu()
+            super()._on_notify(wparam, lparam)
+
+    return TrayIcon
 
 
 class NullProgress:
@@ -202,20 +221,15 @@ class LogAndTrayReporter(ReporterBase):
         self.notify("Force run requested", title="oeleo")
 
     def _update_icon(self):
-        """Keep the icon, its tooltip and its menu up to date (runs in a thread)."""
-        shown_image = shown_labels = None
+        """Keep the icon and its tooltip up to date (runs in a thread)."""
+        shown_image = None
         # close() clears self.icon while this thread runs, so use one reference.
         while (icon := self.icon) is not None:
-            # Only send changes: pystray writes each image to a temporary file, and
-            # builds a new menu each time.
+            # Only send a new image: pystray writes each one to a temporary file.
             image = self.icon_image.get(self.status_message) or self.icon_image["oeleo"]
             if image is not shown_image:
                 icon.icon = shown_image = image
-            labels = self._labels()
-            if labels != shown_labels:
-                icon.title = shorten(self._tooltip(), MAX_TOOLTIP_LENGTH)
-                icon.update_menu()
-                shown_labels = labels
+            icon.title = shorten(self._tooltip(), MAX_TOOLTIP_LENGTH)
             time.sleep(0.1)
 
     def _tooltip(self) -> str:
@@ -223,15 +237,6 @@ class LogAndTrayReporter(ReporterBase):
         if self.last_status_at is None:
             return f"oeleo - {status}"
         return f"oeleo - {status} ({self._format_time(self.last_status_at)})"
-
-    def _labels(self) -> list[str]:
-        """The lines in the menu that change while oeleo runs."""
-        return [
-            self._status_label(None),
-            self._last_update_label(None),
-            self._last_run_label(None),
-            self._next_run_label(None),
-        ]
 
     def _make_all_icons(self):
         self.icon_image = {
@@ -257,7 +262,7 @@ class LogAndTrayReporter(ReporterBase):
         except ImportError:
             self.icon = None
             return
-        self.icon = pystray.Icon(
+        self.icon = _icon_class()(
             name,
             self.icon_image["oeleo"],
             menu=pystray.Menu(

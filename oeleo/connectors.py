@@ -528,6 +528,9 @@ class SSHConnector(Connector):
             return []
         return [line for line in stdout.split("\n") if line]
 
+    def _is_empty(self, path: PurePath) -> bool:
+        return self.c.sftp().stat(self._sftp_path(path)).st_size == 0
+
     def _parse_checksum(self, output: str, algorithm: str) -> str | None:
         """Find the checksum in what ``<algorithm>sum`` or ``certutil`` printed."""
         if self.is_posix:
@@ -558,6 +561,8 @@ class SSHConnector(Connector):
         else:
             cmd = f"certutil -hashfile {path} {algorithm.upper()}"
         try:
+            if not self.is_posix and self._is_empty(self.directory / f):
+                return hashlib.new(algorithm).hexdigest()  # certutil refuses these
             result = self.c.run(cmd, hide=hide, in_stream=False)
         except OeleoTransferError:
             raise

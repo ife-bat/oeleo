@@ -63,6 +63,7 @@ def tray():
     fake_pystray = MagicMock()
     with (
         patch.dict(sys.modules, {"pystray": fake_pystray, "PIL": MagicMock()}),
+        patch.object(reporters, "_icon_class", return_value=fake_pystray.Icon),
         patch.object(reporters, "Thread", MagicMock()),
         patch.object(reporters.time, "sleep"),
     ):
@@ -166,24 +167,6 @@ def test_tray_icon_updates_stop_when_the_icon_is_closed(tray):
         r._update_icon()  # returns instead of raising AttributeError
 
     assert len(updates) == 1
-
-
-def test_tray_menu_is_updated_when_the_status_changes(tray):
-    r, icon = tray
-    rounds = iter(["same", "run", "same", "stop"])
-
-    def next_round(_seconds):
-        step = next(rounds)
-        if step == "run":
-            r.status("run")
-        elif step == "stop":
-            r.icon = None
-
-    with patch("oeleo.reporters.time.sleep", side_effect=next_round):
-        r._update_icon()
-
-    assert icon.update_menu.call_count == 2  # at the start and for "run"
-    assert icon.icon is r.icon_image["run"]
 
 
 def test_tray_notification_is_cut_to_what_windows_takes(tray):

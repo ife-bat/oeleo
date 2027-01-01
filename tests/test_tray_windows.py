@@ -206,7 +206,8 @@ def test_icon_is_ready_when_the_reporter_is(tmp_path):
 def test_tooltip_and_colour_follow_the_status(tray):
     tray.reporter.status("run")
     wait_for(lambda: tray.icon.title.startswith("oeleo - run ("), "the tooltip")
-    assert tray.icon.icon is tray.reporter.icon_image["run"]
+    red = tray.reporter.icon_image["run"]
+    wait_for(lambda: tray.icon.icon is red, "the colour")
 
 
 def test_icon_is_only_sent_to_windows_when_it_changes(tray):
