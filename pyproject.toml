@@ -71,7 +71,7 @@ minversion = "6.0"
 addopts = "-rA"
 log_cli = true
 log_cli_level = "DEBUG"
-markers = ["slow", "ssh"]
+markers = ["slow", "ssh", "ssh_windows_server"]
 # The GUI package has its own tests: uv run pytest packages/oeleo-app/tests
 testpaths = ["tests"]
 asyncio_mode = "auto"

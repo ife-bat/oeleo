@@ -69,10 +69,13 @@ jobs:
         # Fails if line coverage of the oeleo package drops below 80 %.
         run: uv run pytest -m "not ssh" --cov=oeleo --cov-report=term --cov-fail-under=80
 
-      - name: Check that the tray extra installs and loads
-        # Windows only: pystray needs a display on Linux.
+      - name: Run tray icon tests
+        # Windows only: a real icon in the taskbar, and mouse clicks in its menu.
+        # Stops instead of skipping if the runner has no taskbar.
         if: runner.os == 'Windows'
-        run: uv run --extra tray python -c "import sys, pystray, PIL.Image; print(sys.version)"
+        run: uv run --extra tray pytest tests/test_tray_windows.py
+        env:
+          OELEO_TRAY_TESTS: "1"
 
   core-only:
     # A bare `pip install oeleo` must stay lightweight (no extras pulled in).
@@ -292,4 +295,54 @@ jobs:
         run: |
           wsl --list --verbose
           Get-Content "$env:RUNNER_TEMP\sshd.log" -Tail 60
+          exit 0
+
+  ssh-windows-server:
+    # Copies to a server that runs Windows: the OpenSSH Server on the runner itself.
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install dependencies
+        run: uv sync --extra ssh --extra sharepoint --extra rich --extra watch
+
+      - name: Start the Windows SSH server (password and key login)
+        shell: pwsh
+        run: |
+          $key = "$env:RUNNER_TEMP\oeleo_key"
+          ssh-keygen -q -t ed25519 -N "" -f $key
+          $password = "Aa1!" + [guid]::NewGuid().ToString("N")
+          Write-Output "::add-mask::$password"
+          $folder = "$env:SystemDrive\oeleo-ssh-test"
+          ./tests/windows-ssh-server.ps1 -PublicKey "$key.pub" -Password $password -Folder $folder
+          "OELEO_PASSWORD=$password", "OELEO_WINDOWS_SSH_DIR=$folder" >> $env:GITHUB_ENV
+
+      - name: Run the tests against the Windows server
+        run: uv run pytest -m ssh_windows_server
+        env:
+          OELEO_USERNAME: oeleo
+          OELEO_EXTERNAL_HOST: localhost
+          OELEO_KEY_FILENAME: ${{ runner.temp }}\oeleo_key
+
+      - name: Show the SSH server's log
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-WinEvent -LogName OpenSSH/Operational -MaxEvents 60 | Format-List TimeCreated, Message
           exit 0
