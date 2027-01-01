@@ -5,7 +5,7 @@ The status page (`oeleo-app`) and the Windows installer are not on PyPI.
 
 ## [Unreleased]
 
-## [0.10.0] - 2027-01-01
+## [0.10.0] - 2027-01-02
 
 The first release on PyPI since 0.7.0. Versions 0.8.0 and 0.9.0 were only used
 in the repository and in the Windows installer, so their changes are listed here.

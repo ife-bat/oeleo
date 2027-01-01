@@ -129,8 +129,9 @@ This still works, for example for 0.10.0 or if GitHub Actions is down.
     ```
 
 3. Check the package from PyPI as in step 5 above, and tag the commit as in
-   step 2 above. If the tag also starts *Publish to PyPI*, reject that run: the
-   version is already uploaded.
+   step 2 above. Wait with the tag until the `pypi` environment from step 1 of the
+   [one-time setup](#one-time-setup-for-publishing) exists. The tag also starts
+   *Publish to PyPI*: reject that run, because the version is already uploaded.
 
 ### Development lead
 
